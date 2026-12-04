@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Muffle</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="header">
+      <img class="app-icon" src="../../icons/icon-48.png" alt="" width="32" height="32">
+      <div class="brand">
+        <h1>Muffle</h1>
+        <p class="tagline">Sensory-friendly browsing</p>
+      </div>
+      <span id="status-pill" class="pill pill-on" aria-live="polite">On</span>
+    </header>
+
+    <button id="hush-btn" class="hush-btn" type="button" aria-pressed="false" title="Toggle Instant Hush (Alt+Shift+H)">
+      <span class="hush-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1Z" fill="currentColor"/></svg>
+      </span>
+      <span class="hush-text">
+        <span class="hush-title">Instant Hush</span>
+        <span class="hush-sub">Maximum calm on this tab</span>
+      </span>
+      <kbd class="hush-kbd">Alt+Shift+H</kbd>
+    </button>
+
+    <section id="site-card" class="group" aria-labelledby="site-label">
+      <div class="group-header">
+        <span id="site-label">This site</span>
+        <span id="site-hostname" class="hostname">—</span>
+      </div>
+      <div class="card">
+        <div id="site-mode-group" class="segmented" role="group" aria-label="Site mode">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" class="seg-btn" data-mode="global">Global</button>
+          <button type="button" class="seg-btn" data-mode="custom">Custom</button>
+          <button type="button" class="seg-btn" data-mode="off">Off</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="scope-hint">
+      <div class="group-header">
+        <span id="scope-hint">Editing global defaults</span>
+      </div>
+      <div id="controls-card" class="card list controls-card">
+        <label class="row">
+          <span class="row-text">
+            <span class="row-title">Enable Muffle</span>
+          </span>
+          <input id="ctrl-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+
+        <label class="row">
+          <span class="row-text">
+            <span class="row-title">Freeze motion</span>
+            <span class="row-sub">Animations, GIFs and autoplay video</span>
+          </span>
+          <input id="ctrl-motion" class="switch" type="checkbox" role="switch">
+        </label>
+
+        <div class="row-group">
+          <label class="row">
+            <span class="row-text">
+              <span class="row-title">Soften visuals</span>
+              <span class="row-sub">Gentler colour and brightness</span>
+            </span>
+            <input id="ctrl-visuals" class="switch" type="checkbox" role="switch">
+          </label>
+
+          <div id="visual-sliders" class="sliders">
+            <label class="slider-row">
+              <span class="slider-head">
+                <span>Saturation</span>
+                <output id="val-saturation">70%</output>
+              </span>
+              <input id="ctrl-saturation" class="range" type="range" min="0" max="100" step="1">
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head">
+                <span>Brightness</span>
+                <output id="val-brightness">94%</output>
+              </span>
+              <input id="ctrl-brightness" class="range" type="range" min="50" max="110" step="1">
+            </label>
+
+            <label class="slider-row">
+              <span class="slider-head">
+                <span>Warmth</span>
+                <output id="val-warmth">15%</output>
+              </span>
+              <input id="ctrl-warmth" class="range" type="range" min="0" max="100" step="1">
+            </label>
+          </div>
+        </div>
+
+        <label class="row">
+          <span class="row-text">
+            <span class="row-title">Calm typography</span>
+            <span class="row-sub">Quiets all-caps text and blinking badges</span>
+          </span>
+          <input id="ctrl-typography" class="switch" type="checkbox" role="switch">
+        </label>
+
+        <label class="row">
+          <span class="row-text">
+            <span class="row-title">Clear clutter</span>
+            <span class="row-sub">Sticky bars, chat bubbles and nags</span>
+          </span>
+          <input id="ctrl-clutter" class="switch" type="checkbox" role="switch">
+        </label>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="footer-actions">
+        <button id="btn-export" type="button" class="text-btn">Export</button>
+        <span class="dot-sep" aria-hidden="true"></span>
+        <button id="btn-import" type="button" class="text-btn">Import</button>
+        <span class="dot-sep" aria-hidden="true"></span>
+        <button id="btn-reset" type="button" class="text-btn text-btn-danger">Reset</button>
+      </div>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <p id="feedback" class="feedback" aria-live="polite"></p>
+    </footer>
+  </main>
+
+  <script src="../shared/defaults.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

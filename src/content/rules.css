@@ -1,0 +1,56 @@
+/*
+ * Muffle deterministic CSS calming rules.
+ * All rules are strictly gated by html[data-muffle-*] attributes so removing
+ * attributes cleanly reverts the page to its original state without reloading.
+ */
+
+/* 1. Freeze Motion: suppress CSS animations, transitions, and smooth scrolling */
+html[data-muffle-enabled="true"][data-muffle-motion="true"],
+html[data-muffle-enabled="true"][data-muffle-motion="true"] *,
+html[data-muffle-enabled="true"][data-muffle-motion="true"] *::before,
+html[data-muffle-enabled="true"][data-muffle-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* 2. Soften Visuals: non-destructive viewport overlay via backdrop-filter
+   (avoids setting filter on <html>, which would break position: fixed elements) */
+html[data-muffle-enabled="true"][data-muffle-visuals="true"] > #muffle-visual-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+  backdrop-filter: saturate(var(--muffle-saturation, 100%))
+    brightness(var(--muffle-brightness, 100%))
+    sepia(var(--muffle-warmth, 0%));
+  -webkit-backdrop-filter: saturate(var(--muffle-saturation, 100%))
+    brightness(var(--muffle-brightness, 100%))
+    sepia(var(--muffle-warmth, 0%));
+}
+
+/* Hide original animated GIF while static <canvas> sibling is displayed */
+html[data-muffle-enabled="true"][data-muffle-motion="true"] [data-muffle-gif-source="true"] {
+  display: none !important;
+}
+
+/* 3. Calm Typography: neutralize forced uppercase / small-caps on headings and UI chrome */
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h1,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h2,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h3,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h4,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h5,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] h6,
+html[data-muffle-enabled="true"][data-muffle-typography="true"] [class*="badge" i],
+html[data-muffle-enabled="true"][data-muffle-typography="true"] [class*="tag" i] {
+  text-transform: none !important;
+  font-variant-caps: normal !important;
+}
+
+/* 4. Clear Clutter (conservative CSS baseline; heuristic suppression added in Milestone 2) */
+html[data-muffle-enabled="true"][data-muffle-clutter="true"] [data-muffle-hidden="true"] {
+  display: none !important;
+}

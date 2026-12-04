@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "Muffle",
+  "version": "1.0.0",
+  "description": "Muffle. Sensory-friendly browsing by Synaptech. Local-only noise-canceling headphones for the web.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none';"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Muffle — Sensory-friendly browsing",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "commands": {
+    "toggle-hush": {
+      "suggested_key": {
+        "default": "Alt+Shift+H",
+        "mac": "Alt+Shift+H"
+      },
+      "description": "Instant Hush: toggle maximum calm on the current tab"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "src/shared/defaults.js",
+        "src/shared/storage.js",
+        "src/content/modules/motion.js",
+        "src/content/modules/visual.js",
+        "src/content/modules/typography.js",
+        "src/content/modules/clutter.js",
+        "src/content/main.js"
+      ],
+      "css": ["src/content/rules.css"],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}
