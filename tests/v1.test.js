@@ -65,6 +65,7 @@ class MockVideoElement extends MockElement {
   constructor() {
     super("video");
     this.autoplay = false;
+    this.muted = false;
     this.paused = true;
     this.pauseCalls = 0;
   }
@@ -182,6 +183,52 @@ test("MuffleMotion: blocks video autoplay, pauses playing video, and restores on
   assert.equal(video.autoplay, true);
   assert.equal(video.hasAttribute("autoplay"), true);
   bodyEl.querySelectorAll = () => [];
+});
+
+test("MuffleMotion: pauses script-started video without a gesture, allows user playback", () => {
+  const MuffleMotion = globalThis.MuffleMotion;
+  /** @type {Map<string, Function>} */
+  const listeners = new Map();
+  document.addEventListener = (type, fn) => listeners.set(type, fn);
+  document.removeEventListener = (type) => listeners.delete(type);
+  const activation = { isActive: false };
+  Object.defineProperty(globalThis, "navigator", {
+    value: { userActivation: activation },
+    configurable: true
+  });
+
+  // A muted video already playing when Muffle activates (JS autoplay).
+  const bgVideo = new MockVideoElement();
+  bgVideo.muted = true;
+  bgVideo.paused = false;
+  // A video the user is watching with sound.
+  const userVideo = new MockVideoElement();
+  userVideo.paused = false;
+  bodyEl.querySelectorAll = (sel) => (sel === "video" ? [bgVideo, userVideo] : []);
+
+  MuffleMotion.update(MuffleDefaults.PRESETS.default);
+  assert.equal(bgVideo.paused, true);
+  assert.equal(userVideo.paused, false);
+  assert.equal(typeof listeners.get("play"), "function");
+
+  // Script calls play() with no user gesture -> paused.
+  const scripted = new MockVideoElement();
+  scripted.paused = false;
+  listeners.get("play")({ target: scripted });
+  assert.equal(scripted.paused, true);
+
+  // User clicks play -> left alone.
+  activation.isActive = true;
+  const clicked = new MockVideoElement();
+  clicked.paused = false;
+  listeners.get("play")({ target: clicked });
+  assert.equal(clicked.paused, false);
+
+  MuffleMotion.update({ ...MuffleDefaults.PRESETS.default, freezeMotion: false });
+  assert.equal(listeners.has("play"), false);
+  bodyEl.querySelectorAll = () => [];
+  delete document.addEventListener;
+  delete document.removeEventListener;
 });
 
 test("MuffleClutter: suppresses fixed cookie/chat widgets conservatively and reverts", () => {

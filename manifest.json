@@ -18,23 +18,16 @@
     "default_title": "Muffle — Sensory-friendly browsing",
     "default_icon": {
       "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
     }
   },
   "icons": {
     "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
-  },
-  "commands": {
-    "toggle-hush": {
-      "suggested_key": {
-        "default": "Alt+Shift+H",
-        "mac": "Alt+Shift+H"
-      },
-      "description": "Instant Hush: toggle maximum calm on the current tab"
-    }
   },
   "content_scripts": [
     {

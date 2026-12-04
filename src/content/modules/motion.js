@@ -1,7 +1,10 @@
 /**
  * Muffle Motion module:
- * - Blocks <video autoplay> and pauses auto-playing videos
- * - Freezes animated GIFs onto a CORS-safe <canvas> frame
+ * - Blocks <video autoplay> and pauses videos that start without a user gesture
+ *   (autoplay attributes and script-driven play() calls alike)
+ * - Freezes animated GIFs/APNGs onto a CORS-safe <canvas> frame, including
+ *   lazy-loaded images whose src is swapped in later
+ * - Pauses animations CSS cannot reach: Web Animations API, SVG SMIL, <marquee>
  * - Cleanly reversible without page reload
  */
 (() => {
@@ -12,26 +15,54 @@
   /** @type {Set<HTMLVideoElement>} */
   const activeVideos = new Set();
 
-  /** @type {Map<HTMLImageElement, HTMLCanvasElement>} */
+  /** @type {Map<HTMLImageElement, { canvas: HTMLCanvasElement, src: string }>} */
   const frozenGifs = new Map();
   /** @type {WeakSet<HTMLImageElement>} */
   const pendingGifs = new WeakSet();
 
+  /** @type {Set<Animation>} */
+  const pausedAnimations = new Set();
+  /** @type {Set<SVGSVGElement>} */
+  const pausedSvgs = new Set();
+  /** @type {Set<HTMLElement>} */
+  const stoppedMarquees = new Set();
+
   /**
-   * Check if an <img> URL points to a GIF.
+   * Current source URL of an <img>.
+   * @param {HTMLImageElement} img
+   * @returns {string}
+   */
+  function imageSrc(img) {
+    return img.currentSrc || img.getAttribute("src") || "";
+  }
+
+  /**
+   * Check if an <img> URL points to a (potentially) animated GIF or APNG.
    * @param {HTMLImageElement} img
    * @returns {boolean}
    */
   function isGifImage(img) {
-    const src = img.currentSrc || img.getAttribute("src") || "";
+    const src = imageSrc(img);
     if (!src) return false;
-    if (src.startsWith("data:image/gif")) return true;
+    if (/^data:image\/(gif|apng)/i.test(src)) return true;
     try {
       const pathname = new URL(src, globalThis.location?.href || "https://localhost").pathname;
-      return /\.gif$/i.test(pathname);
+      return /\.(gif|apng)$/i.test(pathname);
     } catch {
-      return /\.gif(\?|#|$)/i.test(src);
+      return /\.(gif|apng)(\?|#|$)/i.test(src);
     }
+  }
+
+  /**
+   * Remove a frozen GIF's canvas and show the original image again.
+   * @param {HTMLImageElement} img
+   */
+  function unfreezeGif(img) {
+    const entry = frozenGifs.get(img);
+    if (!entry) return;
+    entry.canvas.remove();
+    img.removeAttribute("data-muffle-gif-source");
+    frozenGifs.delete(img);
   }
 
   /**
@@ -61,6 +92,9 @@
         if (!canvas.style.height && computed.height && computed.height !== "auto") {
           canvas.style.height = computed.height;
         }
+        if (computed.objectFit) {
+          canvas.style.objectFit = computed.objectFit;
+        }
       }
       const alt = img.getAttribute("alt");
       if (alt) {
@@ -77,7 +111,7 @@
 
       img.parentNode?.insertBefore(canvas, img.nextSibling);
       img.setAttribute("data-muffle-gif-source", "true");
-      frozenGifs.set(img, canvas);
+      frozenGifs.set(img, { canvas, src: imageSrc(img) });
     } catch {
       // Ignore broken or unrenderable images.
     }
@@ -85,10 +119,17 @@
 
   /**
    * Schedule or immediately freeze a GIF <img>.
+   * Re-freezes when the image's source has changed since it was frozen.
    * @param {HTMLImageElement} img
    */
   function processImage(img) {
-    if (!active || frozenGifs.has(img) || !isGifImage(img)) return;
+    if (!active) return;
+    const frozen = frozenGifs.get(img);
+    if (frozen) {
+      if (frozen.src === imageSrc(img)) return;
+      unfreezeGif(img);
+    }
+    if (!isGifImage(img)) return;
     if (img.complete && img.naturalWidth > 0) {
       freezeGif(img);
     } else if (!pendingGifs.has(img)) {
@@ -96,10 +137,23 @@
       img.addEventListener(
         "load",
         () => {
-          if (active) freezeGif(img);
+          pendingGifs.delete(img);
+          if (active) processImage(img);
         },
         { once: true }
       );
+    }
+  }
+
+  /**
+   * Pause a video, ignoring media errors.
+   * @param {HTMLVideoElement} video
+   */
+  function pauseVideo(video) {
+    try {
+      video.pause();
+    } catch {
+      // Ignore media pause errors.
     }
   }
 
@@ -117,18 +171,82 @@
     if (hadAutoplay) {
       video.autoplay = false;
       video.removeAttribute("autoplay");
-      if (!video.paused) {
-        try {
-          video.pause();
-        } catch {
-          // Ignore media pause errors.
-        }
-      }
+    }
+    // Browsers only allow gesture-less playback when muted, so a playing muted
+    // video found during a scan was almost certainly started automatically.
+    if (!video.paused && (hadAutoplay || video.muted)) {
+      pauseVideo(video);
     }
   }
 
   /**
-   * Scan a root node (document or newly added subtree) for videos and GIFs.
+   * True while the user has just interacted with the page (click, key press).
+   * @returns {boolean}
+   */
+  function hasUserGesture() {
+    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
+    return Boolean(activation?.isActive);
+  }
+
+  /**
+   * Capture-phase "play" listener: stops script-driven autoplay (feeds, hover
+   * previews, background hero videos) while leaving user-started playback alone.
+   * @param {Event} event
+   */
+  function onMediaPlay(event) {
+    if (!active) return;
+    const target = event.target;
+    if (!(target instanceof HTMLVideoElement)) return;
+    if (hasUserGesture()) return;
+    processVideo(target);
+    pauseVideo(target);
+  }
+
+  /**
+   * Pause Web Animations API animations, which CSS rules cannot override.
+   * CSS animations/transitions are already neutralized by rules.css.
+   */
+  function pauseScriptAnimations() {
+    const doc = /** @type {any} */ (document);
+    if (typeof doc.getAnimations !== "function") return;
+    const g = /** @type {any} */ (globalThis);
+    try {
+      for (const anim of doc.getAnimations()) {
+        if (g.CSSAnimation && anim instanceof g.CSSAnimation) continue;
+        if (g.CSSTransition && anim instanceof g.CSSTransition) continue;
+        if (anim.playState !== "running" || pausedAnimations.has(anim)) continue;
+        anim.pause();
+        pausedAnimations.add(anim);
+      }
+    } catch {
+      // Ignore animations that cannot be paused.
+    }
+  }
+
+  /**
+   * Pause SVG SMIL animations and <marquee> scrolling within a root.
+   * @param {ParentNode} root
+   */
+  function pauseLegacyAnimations(root) {
+    if (typeof root.querySelectorAll !== "function") return;
+    root.querySelectorAll("svg").forEach((node) => {
+      const svg = /** @type {any} */ (node);
+      if (pausedSvgs.has(svg) || typeof svg.pauseAnimations !== "function") return;
+      if (svg.animationsPaused?.()) return;
+      if (!svg.querySelector("animate, animateTransform, animateMotion, set")) return;
+      svg.pauseAnimations();
+      pausedSvgs.add(svg);
+    });
+    root.querySelectorAll("marquee").forEach((node) => {
+      const marquee = /** @type {any} */ (node);
+      if (stoppedMarquees.has(marquee) || typeof marquee.stop !== "function") return;
+      marquee.stop();
+      stoppedMarquees.add(marquee);
+    });
+  }
+
+  /**
+   * Scan a root node (document or newly added/changed subtree) for moving content.
    * @param {ParentNode} root
    */
   function scan(root) {
@@ -143,17 +261,17 @@
       root.querySelectorAll("video").forEach((v) => processVideo(/** @type {HTMLVideoElement} */ (v)));
       root.querySelectorAll("img").forEach((img) => processImage(/** @type {HTMLImageElement} */ (img)));
     }
+    pauseLegacyAnimations(root);
+    pauseScriptAnimations();
   }
 
   /**
-   * Revert all frozen GIFs and restored autoplay attributes.
+   * Revert all frozen GIFs, restored autoplay attributes, and paused animations.
    */
   function revertAll() {
-    for (const [img, canvas] of frozenGifs.entries()) {
-      canvas.remove();
-      img.removeAttribute("data-muffle-gif-source");
+    for (const img of [...frozenGifs.keys()]) {
+      unfreezeGif(img);
     }
-    frozenGifs.clear();
 
     for (const video of activeVideos) {
       const meta = trackedVideos.get(video);
@@ -164,6 +282,38 @@
       trackedVideos.delete(video);
     }
     activeVideos.clear();
+
+    for (const anim of pausedAnimations) {
+      try {
+        if (anim.playState === "paused") anim.play();
+      } catch {
+        // Animation may have been cancelled by the page.
+      }
+    }
+    pausedAnimations.clear();
+
+    for (const svg of pausedSvgs) {
+      svg.unpauseAnimations?.();
+    }
+    pausedSvgs.clear();
+
+    for (const marquee of stoppedMarquees) {
+      /** @type {any} */ (marquee).start?.();
+    }
+    stoppedMarquees.clear();
+  }
+
+  /**
+   * Attach or detach the document-level play listener.
+   * @param {boolean} on
+   */
+  function setPlayListener(on) {
+    if (typeof document.addEventListener !== "function") return;
+    if (on) {
+      document.addEventListener("play", onMediaPlay, true);
+    } else {
+      document.removeEventListener("play", onMediaPlay, true);
+    }
   }
 
   /**
@@ -177,6 +327,7 @@
       return;
     }
     active = shouldEnable;
+    setPlayListener(active);
     if (active) {
       scan(document.body || document.documentElement);
     } else {

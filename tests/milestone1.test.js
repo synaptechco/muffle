@@ -44,8 +44,7 @@ function createMemoryStorage() {
 test("MuffleDefaults: presets and normalizeProfile clamping", () => {
   assert.equal(MuffleDefaults.VERSION, 1);
   assert.equal(MuffleDefaults.PRESETS.default.enabled, true);
-  assert.equal(MuffleDefaults.PRESETS.default.hushMax, false);
-  assert.equal(MuffleDefaults.PRESETS.hushMax.hushMax, true);
+  assert.equal("hushMax" in MuffleDefaults.PRESETS.default, false);
 
   const clamped = MuffleDefaults.normalizeProfile({
     enabled: true,
@@ -60,25 +59,20 @@ test("MuffleDefaults: presets and normalizeProfile clamping", () => {
   assert.equal(clamped.softenVisuals.warmth, 0);
 });
 
-test("MuffleDefaults: resolveProfile handles off bypass, partial merge, and tabHush", () => {
+test("MuffleDefaults: resolveProfile handles off bypass and partial merge", () => {
   const globalProfile = MuffleDefaults.PRESETS.default;
 
-  const bypassed = MuffleDefaults.resolveProfile(globalProfile, "off", false);
+  const bypassed = MuffleDefaults.resolveProfile(globalProfile, "off");
   assert.equal(bypassed.enabled, false);
-  assert.equal(bypassed.hushMax, false);
 
-  const hushedOverBypass = MuffleDefaults.resolveProfile(globalProfile, "off", true);
-  assert.equal(hushedOverBypass.enabled, true);
-  assert.equal(hushedOverBypass.hushMax, true);
-  assert.equal(
-    hushedOverBypass.softenVisuals.saturation,
-    MuffleDefaults.PRESETS.hushMax.softenVisuals.saturation
-  );
+  // Legacy hushMax flags in stored data are ignored.
+  const legacy = MuffleDefaults.resolveProfile(globalProfile, { hushMax: true });
+  assert.equal("hushMax" in legacy, false);
+  assert.equal(legacy.softenVisuals.saturation, globalProfile.softenVisuals.saturation);
 
   const partial = MuffleDefaults.resolveProfile(
     globalProfile,
-    { freezeMotion: false, softenVisuals: { saturation: 45 } },
-    false
+    { freezeMotion: false, softenVisuals: { saturation: 45 } }
   );
   assert.equal(partial.enabled, true);
   assert.equal(partial.freezeMotion, false);
@@ -89,7 +83,7 @@ test("MuffleDefaults: resolveProfile handles off bypass, partial merge, and tabH
   );
 });
 
-test("MuffleStorage: global, per-site overrides, and tabHush persistence", async () => {
+test("MuffleStorage: global and per-site override persistence", async () => {
   MuffleStorage._setStorageArea(createMemoryStorage());
 
   const initial = await MuffleStorage.getGlobalProfile();
@@ -100,57 +94,18 @@ test("MuffleStorage: global, per-site overrides, and tabHush persistence", async
   assert.equal(updated.calmTypography, false);
 
   await MuffleStorage.setSiteOverride("Example.COM.", "off");
-  const offResolved = await MuffleStorage.resolveForHostname("example.com", false);
+  const offResolved = await MuffleStorage.resolveForHostname("example.com");
   assert.equal(offResolved.enabled, false);
 
   await MuffleStorage.setSiteOverride("docs.example.com", {
     softenVisuals: { warmth: 40 }
   });
-  const siteResolved = await MuffleStorage.resolveForHostname("docs.example.com", false);
+  const siteResolved = await MuffleStorage.resolveForHostname("docs.example.com");
   assert.equal(siteResolved.enabled, true);
   assert.equal(siteResolved.softenVisuals.warmth, 40);
   assert.equal(siteResolved.calmTypography, false);
 
   await MuffleStorage.removeSiteOverride("example.com");
-  const restored = await MuffleStorage.resolveForHostname("example.com", false);
+  const restored = await MuffleStorage.resolveForHostname("example.com");
   assert.equal(restored.enabled, true);
-
-  assert.equal(await MuffleStorage.getTabHush(42), false);
-  await MuffleStorage.setTabHush(42, true);
-  assert.equal(await MuffleStorage.getTabHush(42), true);
-  await MuffleStorage.clearTabHush(42);
-  assert.equal(await MuffleStorage.getTabHush(42), false);
-});
-
-test("MuffleStorage: exportJSON and importJSON validation & round-trip", async () => {
-  MuffleStorage._setStorageArea(createMemoryStorage());
-
-  await MuffleStorage.setGlobalProfile({
-    freezeMotion: false,
-    softenVisuals: { enabled: true, saturation: 55, brightness: 90, warmth: 20 }
-  });
-  await MuffleStorage.setSiteOverride("loud.site", "off");
-
-  const json = await MuffleStorage.exportJSON();
-
-  // Reset storage and re-import into a fresh store.
-  MuffleStorage._setStorageArea(createMemoryStorage());
-  const importRes = await MuffleStorage.importJSON(json);
-  assert.equal(importRes.ok, true);
-
-  const resolvedGlobal = await MuffleStorage.getGlobalProfile();
-  assert.equal(resolvedGlobal.freezeMotion, false);
-  assert.equal(resolvedGlobal.softenVisuals.saturation, 55);
-  assert.equal(await MuffleStorage.getSiteOverride("loud.site"), "off");
-
-  const badSyntax = await MuffleStorage.importJSON("{not json");
-  assert.equal(badSyntax.ok, false);
-
-  const badVersion = await MuffleStorage.importJSON(
-    JSON.stringify({ version: 99, global: MuffleDefaults.DEFAULT_PROFILE })
-  );
-  assert.equal(badVersion.ok, false);
-
-  const missingGlobal = await MuffleStorage.importJSON(JSON.stringify({ version: 1 }));
-  assert.equal(missingGlobal.ok, false);
 });

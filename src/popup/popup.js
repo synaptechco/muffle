@@ -1,7 +1,6 @@
 /**
  * Muffle popup UI controller.
- * Manages per-tab Instant Hush, per-site overrides, global defaults,
- * and local JSON import/export.
+ * Manages per-site overrides and global defaults.
  */
 (() => {
   const chromeApi = /** @type {any} */ (globalThis).chrome;
@@ -12,7 +11,6 @@
   let activeTabId = null;
   let activeHostname = "";
   let isSupportedTab = false;
-  let tabHush = false;
   /** @type {"global" | "custom" | "off"} */
   let siteMode = "global";
 
@@ -83,7 +81,7 @@
   }
 
   /**
-   * Render UI state from current storage + tab Hush state.
+   * Render UI state from current storage.
    * @returns {Promise<void>}
    */
   async function render() {
@@ -100,31 +98,22 @@
       siteMode = "global";
     }
 
-    const effective = defaults.resolveProfile(state.global, override, tabHush);
+    const effective = defaults.resolveProfile(state.global, override);
     const editable =
       siteMode === "custom"
         ? defaults.normalizeProfile(override, state.global)
         : state.global;
 
-    // Header pill & Hush button
+    // Header pill
     const pill = byId("status-pill");
-    pill.classList.remove("pill-on", "pill-hush");
-    if (effective.hushMax) {
-      pill.textContent = "Hush";
-      pill.classList.add("pill-hush");
-    } else if (effective.enabled) {
-      pill.textContent = "On";
+    const pillLabel = /** @type {HTMLElement} */ (pill.querySelector(".pill-label"));
+    pill.classList.remove("pill-on");
+    if (effective.enabled) {
+      pillLabel.textContent = "On";
       pill.classList.add("pill-on");
     } else {
-      pill.textContent = "Off";
+      pillLabel.textContent = "Off";
     }
-
-    const hushBtn = /** @type {HTMLButtonElement} */ (byId("hush-btn"));
-    hushBtn.setAttribute("aria-pressed", String(tabHush));
-    hushBtn.disabled = !isSupportedTab;
-    byId("hush-btn").querySelector(".hush-sub").textContent = tabHush
-      ? "On — tap to restore"
-      : "Maximum calm on this tab";
 
     // Site card
     byId("site-hostname").textContent = activeHostname || (isSupportedTab ? "local file" : "restricted page");
@@ -139,15 +128,12 @@
     segGroup.style.setProperty("--i", String(modeIndex));
     segGroup.classList.toggle("is-empty", !activeHostname);
 
-    // Scope hint & disabled state when site is "off" (unless Hush is active)
+    // Scope hint & disabled state when site is "off"
     const controlsCard = byId("controls-card");
-    const isBypassed = siteMode === "off" && !tabHush;
-    controlsCard.classList.toggle("is-muted", isBypassed || tabHush);
+    controlsCard.classList.toggle("is-muted", siteMode === "off");
 
     const hint = byId("scope-hint");
-    if (tabHush) {
-      hint.textContent = "Instant Hush active on this tab (Alt+Shift+H)";
-    } else if (siteMode === "off") {
+    if (siteMode === "off") {
       hint.textContent = `Bypassed on ${activeHostname}`;
     } else if (siteMode === "custom") {
       hint.textContent = `Custom rules for ${activeHostname}`;
@@ -204,20 +190,6 @@
    * Wire up all popup event listeners.
    */
   function bindEvents() {
-    // Instant Hush toggle
-    byId("hush-btn").addEventListener("click", async () => {
-      if (activeTabId === null || !isSupportedTab) return;
-      tabHush = !tabHush;
-      await storage.setTabHush(activeTabId, tabHush);
-      if (chromeApi?.tabs?.sendMessage) {
-        chromeApi.tabs
-          .sendMessage(activeTabId, { type: "MUFFLE_SET_TAB_HUSH", hushMax: tabHush })
-          .catch(() => {});
-      }
-      notifyBadgeUpdate();
-      await render();
-    });
-
     // Site mode segmented buttons
     document.querySelectorAll("#site-mode-group .seg-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -277,44 +249,6 @@
     bindSlider("ctrl-brightness", "val-brightness", "brightness");
     bindSlider("ctrl-warmth", "val-warmth", "warmth");
 
-    // Export JSON
-    byId("btn-export").addEventListener("click", async () => {
-      const json = await storage.exportJSON();
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "muffle-settings.json";
-      a.click();
-      URL.revokeObjectURL(url);
-      setFeedback("Exported muffle-settings.json");
-    });
-
-    // Import JSON
-    const fileInput = /** @type {HTMLInputElement} */ (byId("import-file"));
-    byId("btn-import").addEventListener("click", () => {
-      fileInput.value = "";
-      fileInput.click();
-    });
-
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files?.[0];
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const result = await storage.importJSON(text);
-        if (result.ok) {
-          notifyBadgeUpdate();
-          await render();
-          setFeedback("Imported settings.");
-        } else {
-          setFeedback(result.error || "Invalid settings file.");
-        }
-      } catch {
-        setFeedback("Could not read file.");
-      }
-    });
-
     // Reset defaults (two-step: first tap arms, second confirms)
     const resetBtn = byId("btn-reset");
     /** @type {ReturnType<typeof setTimeout> | null} */
@@ -328,7 +262,7 @@
     resetBtn.addEventListener("click", async () => {
       if (!resetBtn.classList.contains("is-armed")) {
         resetBtn.classList.add("is-armed");
-        resetBtn.textContent = "Tap again to reset";
+        resetBtn.textContent = "Click again to reset";
         resetTimer = setTimeout(disarmReset, 3000);
         return;
       }
@@ -353,7 +287,6 @@
           const parsed = parseTabUrl(tab.url);
           isSupportedTab = parsed.supported;
           activeHostname = parsed.hostname;
-          tabHush = await storage.getTabHush(tab.id);
         }
       }
     } catch {

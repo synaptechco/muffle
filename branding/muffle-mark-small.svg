@@ -1,18 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="16" height="16">
   <title>Muffle — Settle mark, 16 px version</title>
   <!--
-    Simplified for toolbar size: one up-bend and one down-bend that settles onto the
-    flat line, with a 13 stroke. Both bends are the same width and about equally round
-    (centre-line radius about 7.5), so the insides stay round.
-    Same construction as muffle-mark.svg.
+    Same five-bend wave as muffle-mark.svg, so the toolbar icon reads as the logo.
+    Tuned for 16 px: the wave is scaled up 12% about its centre and the stroke is
+    8.5 (vs 7) so the bends stay open at small sizes. icon-32.png uses a 5% scale-up
+    and a 7.5 stroke; 48 px and up use muffle-mark.svg as-is.
   -->
   <rect id="tile" x="0" y="0" width="100" height="100" rx="13" fill="#3D7A68"/>
   <path id="wave"
-        d="M14 57
-           C14 48.28, 14 36, 24 36
-           C39.65 36, 29.84 65, 47 65
-           C58.66 65, 53.51 56, 67 56
-           L86 56"
-        fill="none" stroke="#FFFFFF" stroke-width="13"
+        transform="translate(50.75 50.35) scale(1.12) translate(-50.75 -50.35)"
+        d="M14.5 55.8
+           C14.5 39.84, 16.39 35.9, 21 35.9
+           C31.04 35.9, 24.37 64.9, 34.4 64.9
+           C43.24 64.9, 38.72 43.4, 47.8 43.4
+           C57.11 43.4, 52.94 61.4, 61.2 61.4
+           C67.39 61.4, 67.73 48.4, 74.6 48.4
+           C80.79 48.4, 79.64 54.9, 85.1 54.9
+           L87 54.9"
+        fill="none" stroke="#FFFFFF" stroke-width="7.59"
         stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

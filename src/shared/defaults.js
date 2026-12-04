@@ -16,7 +16,6 @@
    * Complete Muffle calming profile.
    * @typedef {Object} MuffleProfile
    * @property {boolean} enabled
-   * @property {boolean} hushMax
    * @property {boolean} freezeMotion
    * @property {SoftenVisualsConfig} softenVisuals
    * @property {boolean} calmTypography
@@ -27,7 +26,6 @@
    * Per-hostname override: either "off" to bypass Muffle or a partial profile.
    * @typedef {"off" | {
    *   enabled?: boolean,
-   *   hushMax?: boolean,
    *   freezeMotion?: boolean,
    *   softenVisuals?: Partial<SoftenVisualsConfig>,
    *   calmTypography?: boolean,
@@ -40,7 +38,6 @@
   /** @type {Readonly<MuffleProfile>} */
   const DEFAULT_PROFILE = Object.freeze({
     enabled: true,
-    hushMax: false,
     freezeMotion: true,
     softenVisuals: Object.freeze({
       enabled: true,
@@ -52,25 +49,9 @@
     clearClutter: true
   });
 
-  /** @type {Readonly<MuffleProfile>} */
-  const HUSH_MAX_PROFILE = Object.freeze({
-    enabled: true,
-    hushMax: true,
-    freezeMotion: true,
-    softenVisuals: Object.freeze({
-      enabled: true,
-      saturation: 35,
-      brightness: 84,
-      warmth: 30
-    }),
-    calmTypography: true,
-    clearClutter: true
-  });
-
-  /** @type {Readonly<{ default: Readonly<MuffleProfile>, hushMax: Readonly<MuffleProfile> }>} */
+  /** @type {Readonly<{ default: Readonly<MuffleProfile> }>} */
   const PRESETS = Object.freeze({
-    default: DEFAULT_PROFILE,
-    hushMax: HUSH_MAX_PROFILE
+    default: DEFAULT_PROFILE
   });
 
   /**
@@ -96,7 +77,6 @@
   function cloneProfile(profile) {
     return {
       enabled: Boolean(profile.enabled),
-      hushMax: Boolean(profile.hushMax),
       freezeMotion: Boolean(profile.freezeMotion),
       softenVisuals: {
         enabled: Boolean(profile.softenVisuals.enabled),
@@ -128,7 +108,6 @@
 
     return {
       enabled: typeof obj.enabled === "boolean" ? obj.enabled : base.enabled,
-      hushMax: typeof obj.hushMax === "boolean" ? obj.hushMax : base.hushMax,
       freezeMotion:
         typeof obj.freezeMotion === "boolean" ? obj.freezeMotion : base.freezeMotion,
       softenVisuals: {
@@ -165,41 +144,28 @@
   }
 
   /**
-   * Resolve the effective MuffleProfile from global settings, site override, and tab Hush state.
+   * Resolve the effective MuffleProfile from global settings and a site override.
    * @param {MuffleProfile} globalProfile
    * @param {SiteOverride | null | undefined} siteOverride
-   * @param {boolean} [tabHush]
    * @returns {MuffleProfile}
    */
-  function resolveProfile(globalProfile, siteOverride, tabHush = false) {
-    if (tabHush) {
-      return cloneProfile(HUSH_MAX_PROFILE);
-    }
-
+  function resolveProfile(globalProfile, siteOverride) {
     const base = normalizeProfile(globalProfile, DEFAULT_PROFILE);
 
     if (siteOverride === "off") {
       return {
         ...base,
-        enabled: false,
-        hushMax: false
+        enabled: false
       };
     }
 
-    const merged = siteOverride ? normalizeProfile(siteOverride, base) : base;
-
-    if (merged.hushMax && merged.enabled) {
-      return cloneProfile(HUSH_MAX_PROFILE);
-    }
-
-    return merged;
+    return siteOverride ? normalizeProfile(siteOverride, base) : base;
   }
 
   /** @type {any} */ (globalThis).MuffleDefaults = {
     VERSION,
     PRESETS,
     DEFAULT_PROFILE,
-    HUSH_MAX_PROFILE,
     clampNumber,
     cloneProfile,
     normalizeProfile,

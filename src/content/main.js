@@ -2,7 +2,7 @@
  * Muffle document_start orchestrator.
  * Resolves the active profile for location.hostname as early as possible,
  * applies html[data-muffle-*] attributes to prevent flash-of-uncalm-content,
- * coordinates the 4 calming modules, and updates live on storage/Hush changes.
+ * coordinates the 4 calming modules, and updates live on storage changes.
  */
 (() => {
   const chromeApi = /** @type {any} */ (globalThis).chrome;
@@ -15,7 +15,6 @@
 
   const ATTRIBUTES = Object.freeze({
     ENABLED: "data-muffle-enabled",
-    HUSH: "data-muffle-hush",
     MOTION: "data-muffle-motion",
     VISUALS: "data-muffle-visuals",
     TYPOGRAPHY: "data-muffle-typography",
@@ -28,7 +27,6 @@
     "--muffle-warmth"
   ]);
 
-  let currentTabHush = false;
   /** @type {any} */
   let currentProfile = null;
   let syncSeq = 0;
@@ -116,6 +114,13 @@
 
     spaObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
+        // Lazy-loaded images swap in their real (possibly animated) src later.
+        if (mutation.type === "attributes") {
+          if (mutation.target instanceof HTMLImageElement) {
+            pendingRoots.add(mutation.target);
+          }
+          continue;
+        }
         for (const node of mutation.addedNodes) {
           if (node instanceof Element) {
             if (node.id === "muffle-visual-overlay" || node.hasAttribute("data-muffle-gif-canvas")) {
@@ -132,7 +137,9 @@
 
     spaObserver.observe(document.documentElement, {
       childList: true,
-      subtree: true
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src", "srcset"]
     });
   }
 
@@ -154,7 +161,6 @@
       }
     } else {
       setAttrFlag(root, ATTRIBUTES.ENABLED, true);
-      setAttrFlag(root, ATTRIBUTES.HUSH, Boolean(profile.hushMax));
       setAttrFlag(root, ATTRIBUTES.MOTION, Boolean(profile.freezeMotion));
       setAttrFlag(root, ATTRIBUTES.VISUALS, Boolean(profile.softenVisuals?.enabled));
       setAttrFlag(root, ATTRIBUTES.TYPOGRAPHY, Boolean(profile.calmTypography));
@@ -181,7 +187,7 @@
   }
 
   /**
-   * Resolve and apply the active profile for the current hostname and tab Hush state.
+   * Resolve and apply the active profile for the current hostname.
    * Guards against out-of-order async resolutions.
    * @returns {Promise<void>}
    */
@@ -189,30 +195,11 @@
     const seq = ++syncSeq;
     try {
       const hostname = globalThis.location?.hostname || "";
-      const profile = await storage.resolveForHostname(hostname, currentTabHush);
+      const profile = await storage.resolveForHostname(hostname);
       if (seq !== syncSeq) return;
       applyProfile(profile);
     } catch {
       // Ignore transient storage errors on restricted frames.
-    }
-  }
-
-  /**
-   * Query the background service worker for this tab's persisted Hush state.
-   */
-  function queryInitialTabHush() {
-    if (!chromeApi?.runtime?.sendMessage) return;
-    try {
-      chromeApi.runtime.sendMessage({ type: "MUFFLE_GET_TAB_HUSH" }, (response) => {
-        if (chromeApi.runtime.lastError) return;
-        const nextHush = Boolean(response?.hushMax);
-        if (nextHush !== currentTabHush) {
-          currentTabHush = nextHush;
-          syncProfile();
-        }
-      });
-    } catch {
-      // Extension context may be invalidated on reload.
     }
   }
 
@@ -238,9 +225,8 @@
     });
   }
 
-  // Initial document_start resolution + tab Hush check.
+  // Initial document_start resolution.
   syncProfile();
-  queryInitialTabHush();
 
   // Live updates when global settings or site overrides change in storage.
   if (chromeApi?.storage?.onChanged) {
@@ -262,7 +248,7 @@
     );
   }
 
-  // Live updates from background command (Alt+Shift+H) or popup queries.
+  // Status queries from the popup or devtools.
   if (chromeApi?.runtime?.onMessage) {
     chromeApi.runtime.onMessage.addListener(
       /**
@@ -275,16 +261,9 @@
           return false;
         }
 
-        if (message.type === "MUFFLE_SET_TAB_HUSH") {
-          currentTabHush = Boolean(message.hushMax);
-          syncProfile().then(() => sendResponse({ ok: true }));
-          return true;
-        }
-
         if (message.type === "MUFFLE_GET_STATUS") {
           sendResponse({
             hostname: globalThis.location?.hostname || "",
-            tabHush: currentTabHush,
             profile: currentProfile
           });
           return false;
@@ -297,7 +276,6 @@
 
   /** @type {any} */ (globalThis).MuffleOrchestrator = {
     getCurrentProfile: () => currentProfile,
-    isTabHush: () => currentTabHush,
     syncProfile
   };
 })();

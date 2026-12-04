@@ -1,57 +1,67 @@
 /*
- * Muffle popup — calm, Apple-style grouped settings.
+ * Muffle popup — calm, grouped settings built on the Settle mark.
+ *
+ * Brand: Moss (#3D7A68 / dark #5BA18C) is the "on" colour. The Settle wave
+ * appears in the pill and flattens to a still line when things go quiet,
+ * the same way the mark does.
+ *
  * Motion is critically damped (no overshoot), feedback lands on press,
- * and every effect respects reduced-motion / transparency / contrast.
+ * and every effect respects reduced-motion and contrast preferences.
  */
 
 :root {
   color-scheme: light dark;
 
-  --bg: #f2f3f0;
+  --bg: #f1f3ef;
   --surface: #ffffff;
-  --surface-sunken: #e9ebe6;
+  --surface-sunken: #e8ebe5;
   --hairline: rgba(31, 36, 33, 0.1);
   --text: #1c211e;
-  --muted: #69736c;
+  --muted: #646f68;
   --faint: #9aa39c;
   --accent: #3d7a68;
-  --accent-hush: #4a6fa5;
   --accent-soft: rgba(61, 122, 104, 0.12);
   --danger: #b4533f;
-  --switch-off: #d9ddd6;
+  --switch-off: #d7dbd4;
   --knob: #ffffff;
-  --shadow-sm: 0 1px 2px rgba(20, 30, 25, 0.06), 0 0 0 0.5px rgba(20, 30, 25, 0.06);
-  --shadow-md: 0 1px 1px rgba(20, 30, 25, 0.04), 0 2px 6px rgba(20, 30, 25, 0.08);
+  --shadow-sm: 0 0 0 0.5px rgba(20, 30, 25, 0.07), 0 1px 2px rgba(20, 30, 25, 0.05);
+  --shadow-md: 0 0 0 0.5px rgba(20, 30, 25, 0.06), 0 1px 2px rgba(20, 30, 25, 0.04),
+    0 4px 12px -2px rgba(20, 30, 25, 0.08);
 
-  /* Critically damped "spring" — settles fast, never bounces. */
+  /* Critically damped "spring": settles fast, never bounces. */
   --ease-settle: cubic-bezier(0.25, 0.8, 0.25, 1);
   --t-press: 100ms;
   --t-move: 260ms;
+  --t-settle: 480ms;
 
-  --radius-lg: 12px;
-  --radius-md: 9px;
+  /* Concentric radii: outer = inner + padding. */
+  --radius-card: 14px;   /* cards */
+  --radius-tile: 6px;    /* icon tiles inside an 8px inset */
+  --radius-seg: 10px;    /* segmented track, 4px inside a card */
+  --radius-thumb: 8px;   /* thumb, 2px inside the track */
 
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151816;
-    --surface: #1f2420;
-    --surface-sunken: #121513;
-    --hairline: rgba(231, 236, 232, 0.09);
+    --bg: #131614;
+    --surface: #1d221f;
+    --surface-sunken: #101311;
+    --hairline: rgba(231, 236, 232, 0.08);
     --text: #e7ece8;
     --muted: #9aa69e;
-    --faint: #6c7770;
+    --faint: #66716a;
     --accent: #5ba18c;
-    --accent-hush: #6b91c9;
-    --accent-soft: rgba(91, 161, 140, 0.16);
-    --danger: #e08a76;
-    --switch-off: #3a413c;
+      --accent-soft: rgba(91, 161, 140, 0.16);
+      --danger: #e08a76;
+    --switch-off: #39403b;
     --knob: #f4f6f4;
-    --shadow-sm: 0 0 0 0.5px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+    --shadow-sm: 0 0 0 0.5px rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.3),
+      0 6px 16px -4px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -63,12 +73,11 @@
 
 body {
   margin: 0;
-  width: 340px;
+  width: 348px;
   background: var(--bg);
   color: var(--text);
   font-size: 0.8125rem;   /* 13px */
   line-height: 1.4;
-  letter-spacing: 0;
 }
 
 button,
@@ -83,10 +92,31 @@ input {
 }
 
 .popup {
-  padding: 1rem;
+  padding: 1rem 1rem 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1rem;
+}
+
+/* ---------- The Settle wave (shared) ---------- */
+
+.wave-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  d: path("M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9");
+}
+
+/* Off: same commands, every point on the rest line, so the wave can settle. */
+.pill:not(.pill-on) .wave-path {
+  d: path("M14.5 54.9 C14.5 54.9 16.39 54.9 21 54.9 C31.04 54.9 24.37 54.9 34.4 54.9 C43.24 54.9 38.72 54.9 47.8 54.9 C57.11 54.9 52.94 54.9 61.2 54.9 C67.39 54.9 67.73 54.9 74.6 54.9 C80.79 54.9 79.64 54.9 85.1 54.9 L87 54.9");
+}
+
+.is-ready .wave-path {
+  transition: d var(--t-settle) var(--ease-settle);
 }
 
 /* ---------- Header ---------- */
@@ -94,13 +124,14 @@ input {
 .header {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.6875rem;
 }
 
 .app-icon {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   flex: none;   /* the SVG draws its own rounded tile */
+  filter: drop-shadow(0 1px 1.5px rgba(20, 40, 32, 0.18));
 }
 
 .brand {
@@ -108,17 +139,19 @@ input {
   min-width: 0;
 }
 
-.header h1 {
+/* Lowercase bold wordmark, as in the lockup. */
+.wordmark {
   margin: 0;
-  font-size: 1.125rem;
-  line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.02em;   /* tighter tracking as size grows */
+  font-size: 1.375rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.035em;   /* display size: tighten */
 }
 
 .tagline {
-  margin: 1px 0 0;
+  margin: 3px 0 0;
   font-size: 0.75rem;
+  line-height: 1.2;
   color: var(--muted);
   letter-spacing: 0.005em;
 }
@@ -127,7 +160,8 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.25rem 0.625rem 0.25rem 0.5rem;
+  height: 1.625rem;
+  padding: 0 0.6875rem 0 0.5625rem;
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
@@ -136,12 +170,18 @@ input {
   transition: color var(--t-move) var(--ease-settle), background-color var(--t-move) var(--ease-settle);
 }
 
-.pill::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.pill-wave {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.pill .wave-path {
+  stroke-width: 1.5px;
+}
+
+.pill-label {
+  min-width: 1.75em;   /* "On" / "Off" swap without nudging the pill */
 }
 
 .pill-on {
@@ -149,107 +189,12 @@ input {
   background: var(--accent-soft);
 }
 
-.pill-hush {
-  color: var(--accent-hush);
-  background: color-mix(in srgb, var(--accent-hush) 14%, transparent);
-}
-
-/* ---------- Instant Hush ---------- */
-
-.hush-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.75rem 0.875rem;
-  border: none;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    transform var(--t-press) ease-out,
-    background-color var(--t-move) var(--ease-settle),
-    color var(--t-move) var(--ease-settle);
-}
-
-/* Feedback on press, not release. */
-.hush-btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.hush-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  border-radius: 50%;
-  color: var(--accent-hush);
-  background: color-mix(in srgb, var(--accent-hush) 14%, transparent);
-  transition: background-color var(--t-move) var(--ease-settle), color var(--t-move) var(--ease-settle);
-}
-
-.hush-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.hush-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
-
-.hush-sub {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.hush-kbd {
-  font-family: inherit;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: var(--muted);
-  padding: 0.125rem 0.375rem;
-  border-radius: 5px;
-  background: var(--surface-sunken);
-}
-
-.hush-btn[aria-pressed="true"] {
-  background: var(--accent-hush);
-  color: #ffffff;
-}
-
-.hush-btn[aria-pressed="true"] .hush-icon {
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-}
-
-.hush-btn[aria-pressed="true"] .hush-sub,
-.hush-btn[aria-pressed="true"] .hush-kbd {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.hush-btn[aria-pressed="true"] .hush-kbd {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.hush-btn:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
 /* ---------- Grouped sections ---------- */
 
 .group {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 0.4375rem;
 }
 
 .group-header {
@@ -275,12 +220,12 @@ input {
 
 .card {
   background: var(--surface);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-sm);
 }
 
 #site-card .card {
-  padding: 0.25rem;
+  padding: 4px;
 }
 
 /* ---------- Segmented control ---------- */
@@ -291,7 +236,7 @@ input {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   padding: 2px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-seg);
   background: var(--surface-sunken);
   isolation: isolate;
 }
@@ -303,15 +248,15 @@ input {
   bottom: 2px;
   left: 2px;
   width: calc((100% - 4px) / 3);
-  border-radius: 7px;
+  border-radius: var(--radius-thumb);
   background: var(--surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
   transform: translateX(calc(var(--i) * 100%));
 }
 
 /* Enabled after first paint so the thumb doesn't slide in on open. */
 .is-ready .seg-thumb {
-  transition: transform var(--t-move) var(--ease-settle);
+  transition: transform var(--t-move) var(--ease-settle), opacity var(--t-move) var(--ease-settle);
 }
 
 .segmented.is-empty .seg-thumb {
@@ -320,19 +265,26 @@ input {
 
 .seg-btn {
   position: relative;
+  min-height: 2rem;
   border: none;
   background: transparent;
   color: var(--muted);
   padding: 0.375rem 0.5rem;
-  border-radius: 7px;
+  border-radius: var(--radius-thumb);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
   transition: color var(--t-move) var(--ease-settle), transform var(--t-press) ease-out;
 }
 
+@media (hover: hover) {
+  .seg-btn:hover:not(:disabled):not(.is-active) {
+    color: var(--text);
+  }
+}
+
 .seg-btn:active:not(:disabled):not(.is-active) {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 
 .seg-btn.is-active {
@@ -348,7 +300,9 @@ input {
 /* ---------- Settings list ---------- */
 
 .list {
-  padding: 0 0 0 0.875rem;
+  --icon: 1.75rem;
+  --icon-gap: 0.75rem;
+  padding: 0 0 0 0.75rem;
   transition: opacity var(--t-move) var(--ease-settle);
 }
 
@@ -357,37 +311,73 @@ input {
   position: relative;
 }
 
-/* Inset hairline separators, like a grouped table. */
+/* Inset hairline separators that start under the text, like a grouped table. */
 .list > * + *::before {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
+  left: calc(var(--icon) + var(--icon-gap));
   right: 0;
-  height: 0.5px;
+  height: 1px;
+  transform: scaleY(0.5);
+  transform-origin: top;
   background: var(--hairline);
-  box-shadow: 0 0 0 0.25px var(--hairline);
 }
 
 .row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.875rem 0.5rem 0;
+  gap: var(--icon-gap);
+  min-height: 3rem;
+  padding: 0.5625rem 0.875rem 0.5625rem 0;
   cursor: pointer;
 }
 
+.row-icon {
+  display: grid;
+  place-items: center;
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  border-radius: var(--radius-tile);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.row-icon svg {
+  overflow: visible;
+}
+
+.row-icon path,
+.row-icon circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.row-icon .fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+.row-icon .wave-path {
+  stroke-width: 1.75px;
+}
+
 .row-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 
 .row-title {
   font-size: 0.8125rem;
   font-weight: 500;
+  letter-spacing: -0.003em;
 }
 
 .row-sub {
@@ -395,6 +385,7 @@ input {
   line-height: 1.35;
   color: var(--muted);
   letter-spacing: 0.01em;   /* small text gets a touch more tracking */
+  text-wrap: pretty;
 }
 
 .controls-card.is-muted {
@@ -427,7 +418,7 @@ input {
   height: 19px;
   border-radius: 999px;
   background: var(--knob);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 4px rgba(0, 0, 0, 0.14);
   transition:
     transform var(--t-move) var(--ease-settle),
     width var(--t-press) ease-out;
@@ -457,8 +448,8 @@ input {
 .sliders {
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
-  padding: 0 0.875rem 0.75rem 0;
+  gap: 0.5rem;
+  padding: 0 0.875rem 0.875rem calc(var(--icon) + var(--icon-gap));
   transition: opacity var(--t-move) var(--ease-settle);
 }
 
@@ -470,7 +461,7 @@ input {
 .slider-row {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.125rem;
 }
 
 .slider-head {
@@ -491,7 +482,7 @@ input {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
-  height: 20px;
+  height: 22px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -516,7 +507,7 @@ input {
   margin-top: -7px;
   border-radius: 50%;
   background: var(--knob);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.2);
   transition: transform var(--t-press) ease-out;
 }
 
@@ -530,13 +521,13 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.125rem;
 }
 
 .footer-actions {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.125rem;
 }
 
 .dot-sep {
@@ -547,23 +538,30 @@ input {
 }
 
 .text-btn {
+  min-height: 2rem;
   border: none;
   background: transparent;
-  padding: 0.3125rem 0.5rem;
-  border-radius: 6px;
+  padding: 0.375rem 0.625rem;
+  border-radius: 8px;
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--accent);
   cursor: pointer;
-  transition: background-color var(--t-press) ease-out, color var(--t-move) var(--ease-settle);
+  transition:
+    background-color var(--t-press) ease-out,
+    color var(--t-move) var(--ease-settle),
+    transform var(--t-press) ease-out;
 }
 
-.text-btn:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .text-btn:hover {
+    background: var(--accent-soft);
+  }
 }
 
 .text-btn:active {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
+  transform: scale(0.96);
 }
 
 .text-btn-danger {
@@ -580,13 +578,22 @@ input {
   margin: 0;
   min-height: 1rem;
   font-size: 0.6875rem;
-  color: var(--muted);
+  color: var(--text);
   text-align: center;
   transition: opacity var(--t-move) var(--ease-settle);
 }
 
 .feedback:empty {
   opacity: 0;
+}
+
+.privacy {
+  margin: 0;
+  font-size: 0.6875rem;
+  color: var(--faint);
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---------- Accessibility preferences ---------- */
@@ -598,8 +605,8 @@ input {
     transition-duration: 0.01ms !important;
   }
 
-  .hush-btn:active:not(:disabled),
   .seg-btn:active:not(:disabled):not(.is-active),
+  .text-btn:active,
   .range:active::-webkit-slider-thumb {
     transform: none;
   }
@@ -609,10 +616,10 @@ input {
   :root {
     --hairline: rgba(0, 0, 0, 0.35);
     --muted: #4a524c;
+    --faint: #5b645e;
   }
 
-  .card,
-  .hush-btn {
+  .card {
     box-shadow: none;
     outline: 1px solid var(--hairline);
   }
@@ -626,5 +633,6 @@ input {
   :root {
     --hairline: rgba(255, 255, 255, 0.4);
     --muted: #c4cdc7;
+    --faint: #aab4ad;
   }
 }

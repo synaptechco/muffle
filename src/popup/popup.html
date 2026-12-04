@@ -9,24 +9,18 @@
 <body>
   <main class="popup">
     <header class="header">
-      <img class="app-icon" src="../../icons/icon.svg" alt="" width="32" height="32">
+      <img class="app-icon" src="../../icons/icon.svg" alt="" width="36" height="36">
       <div class="brand">
-        <h1>Muffle</h1>
+        <h1 class="wordmark">muffle</h1>
         <p class="tagline">Sensory-friendly browsing</p>
       </div>
-      <span id="status-pill" class="pill pill-on" aria-live="polite">On</span>
+      <span id="status-pill" class="pill pill-on" aria-live="polite">
+        <svg class="pill-wave" viewBox="10 30 82 40" width="14" height="8" aria-hidden="true">
+          <path class="wave-path" d="M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9"/>
+        </svg>
+        <span class="pill-label">On</span>
+      </span>
     </header>
-
-    <button id="hush-btn" class="hush-btn" type="button" aria-pressed="false" title="Toggle Instant Hush (Alt+Shift+H)">
-      <span class="hush-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1Z" fill="currentColor"/></svg>
-      </span>
-      <span class="hush-text">
-        <span class="hush-title">Instant Hush</span>
-        <span class="hush-sub">Maximum calm on this tab</span>
-      </span>
-      <kbd class="hush-kbd">Alt+Shift+H</kbd>
-    </button>
 
     <section id="site-card" class="group" aria-labelledby="site-label">
       <div class="group-header">
@@ -49,6 +43,9 @@
       </div>
       <div id="controls-card" class="card list controls-card">
         <label class="row">
+          <span class="row-icon" aria-hidden="true">
+            <svg viewBox="10 28 82 44" width="16" height="9"><path class="wave-path" d="M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9"/></svg>
+          </span>
           <span class="row-text">
             <span class="row-title">Enable Muffle</span>
           </span>
@@ -56,6 +53,9 @@
         </label>
 
         <label class="row">
+          <span class="row-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 6.5v11M15 6.5v11"/></svg>
+          </span>
           <span class="row-text">
             <span class="row-title">Freeze motion</span>
             <span class="row-sub">Animations, GIFs and autoplay video</span>
@@ -65,6 +65,9 @@
 
         <div class="row-group">
           <label class="row">
+            <span class="row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="7.25"/><path class="fill" d="M12 4.75a7.25 7.25 0 0 1 0 14.5Z"/></svg>
+            </span>
             <span class="row-text">
               <span class="row-title">Soften visuals</span>
               <span class="row-sub">Gentler colour and brightness</span>
@@ -100,6 +103,9 @@
         </div>
 
         <label class="row">
+          <span class="row-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M3.5 17.5 7.75 6.5 12 17.5M5.1 13.5h5.3M20.5 17.5v-4a2.5 2.5 0 0 0-4.6-1.3M20.5 14.8c-3-.2-5 .5-5 1.6 0 .7.6 1.1 1.5 1.1 1.9 0 3.5-1.1 3.5-2.7"/></svg>
+          </span>
           <span class="row-text">
             <span class="row-title">Calm typography</span>
             <span class="row-sub">Quiets all-caps text and blinking badges</span>
@@ -108,6 +114,9 @@
         </label>
 
         <label class="row">
+          <span class="row-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4.5 7h15M4.5 12h10M4.5 17h5"/></svg>
+          </span>
           <span class="row-text">
             <span class="row-title">Clear clutter</span>
             <span class="row-sub">Sticky bars, chat bubbles and nags</span>
@@ -119,14 +128,10 @@
 
     <footer class="footer">
       <div class="footer-actions">
-        <button id="btn-export" type="button" class="text-btn">Export</button>
-        <span class="dot-sep" aria-hidden="true"></span>
-        <button id="btn-import" type="button" class="text-btn">Import</button>
-        <span class="dot-sep" aria-hidden="true"></span>
         <button id="btn-reset" type="button" class="text-btn text-btn-danger">Reset</button>
       </div>
-      <input id="import-file" type="file" accept=".json,application/json" hidden>
       <p id="feedback" class="feedback" aria-live="polite"></p>
+      <p class="privacy">Runs entirely on this device. Nothing leaves your browser.</p>
     </footer>
   </main>
 

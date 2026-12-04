@@ -1,6 +1,6 @@
 /**
  * Muffle background service worker (MV3).
- * Handles Alt+Shift+H (toggle-hush), per-tab Hush state, and extension badge updates.
+ * Handles extension badge updates.
  */
 (() => {
   const g = /** @type {any} */ (globalThis);
@@ -12,8 +12,7 @@
   const storage = /** @type {any} */ (globalThis).MuffleStorage;
 
   const BADGE_COLORS = Object.freeze({
-    ON: "#3d7a68",
-    HUSH: "#4a6fa5"
+    ON: "#3d7a68"
   });
 
   /**
@@ -72,7 +71,7 @@
   }
 
   /**
-   * Compute and apply the badge state (ON / HUSH / off) for a tab.
+   * Compute and apply the badge state (ON / off) for a tab.
    * @param {number} tabId
    * @param {string | undefined} url
    * @returns {Promise<void>}
@@ -85,12 +84,9 @@
     }
 
     const hostname = extractHostname(url);
-    const tabHush = await storage.getTabHush(tabId);
-    const profile = await storage.resolveForHostname(hostname, tabHush);
+    const profile = await storage.resolveForHostname(hostname);
 
-    if (profile.hushMax) {
-      await setBadge(tabId, "HUSH", BADGE_COLORS.HUSH);
-    } else if (profile.enabled) {
+    if (profile.enabled) {
       await setBadge(tabId, "ON", BADGE_COLORS.ON);
     } else {
       await setBadge(tabId, "");
@@ -117,34 +113,6 @@
     }
   }
 
-  /**
-   * Toggle Instant Hush on the currently active tab and notify its content scripts.
-   * @returns {Promise<void>}
-   */
-  async function handleToggleHushCommand() {
-    if (!chromeApi?.tabs) return;
-    const tabs = await chromeApi.tabs.query({
-      active: true,
-      currentWindow: true
-    });
-    const tab = tabs?.[0];
-    if (!tab || typeof tab.id !== "number") return;
-
-    const currentHush = await storage.getTabHush(tab.id);
-    const nextHush = !currentHush;
-    await storage.setTabHush(tab.id, nextHush);
-    await updateBadgeForTab(tab.id, tab.url);
-
-    try {
-      await chromeApi.tabs.sendMessage(tab.id, {
-        type: "MUFFLE_SET_TAB_HUSH",
-        hushMax: nextHush
-      });
-    } catch {
-      // Content script may not be present on restricted pages (e.g. chrome://).
-    }
-  }
-
   if (chromeApi?.runtime) {
     chromeApi.runtime.onInstalled.addListener(async () => {
       try {
@@ -154,6 +122,7 @@
           [storage.STORAGE_KEYS.GLOBAL]: state.global,
           [storage.STORAGE_KEYS.SITES]: state.sites
         });
+        await chromeApi.storage.local.remove(storage.STORAGE_KEYS.LEGACY_TAB_HUSH);
         await updateActiveTabBadge();
       } catch {
         // Ignore initialization errors.
@@ -169,24 +138,6 @@
       (message, sender, sendResponse) => {
         if (!message || typeof message.type !== "string") {
           return false;
-        }
-
-        if (message.type === "MUFFLE_GET_TAB_HUSH") {
-          const tabId = sender?.tab?.id;
-          if (typeof tabId !== "number") {
-            sendResponse({ hushMax: false });
-            return false;
-          }
-          storage
-            .getTabHush(tabId)
-            .then((hushMax) => {
-              if (sender.frameId === 0) {
-                updateBadgeForTab(tabId, sender.tab.url);
-              }
-              sendResponse({ hushMax: Boolean(hushMax) });
-            })
-            .catch(() => sendResponse({ hushMax: false }));
-          return true;
         }
 
         if (message.type === "MUFFLE_UPDATE_BADGE") {
@@ -207,17 +158,6 @@
         }
 
         return false;
-      }
-    );
-  }
-
-  if (chromeApi?.commands?.onCommand) {
-    chromeApi.commands.onCommand.addListener(
-      /** @param {string} command */
-      (command) => {
-        if (command === "toggle-hush") {
-          handleToggleHushCommand();
-        }
       }
     );
   }
@@ -243,13 +183,6 @@
         if (changeInfo.status === "loading" || changeInfo.url) {
           updateBadgeForTab(tabId, changeInfo.url || tab?.url);
         }
-      }
-    );
-
-    chromeApi.tabs.onRemoved.addListener(
-      /** @param {number} tabId */
-      (tabId) => {
-        storage.clearTabHush(tabId).catch(() => {});
       }
     );
   }

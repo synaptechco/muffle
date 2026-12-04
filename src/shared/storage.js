@@ -1,6 +1,5 @@
 /**
- * Muffle chrome.storage.local wrapper, per-hostname overrides, tab Hush state,
- * and validated JSON import/export helpers.
+ * Muffle chrome.storage.local wrapper and per-hostname overrides.
  */
 (() => {
   /** @typedef {Record<string, any>} MuffleProfile */
@@ -10,7 +9,8 @@
     VERSION: "muffle_version",
     GLOBAL: "muffle_global",
     SITES: "muffle_sites",
-    TAB_HUSH: "muffle_tab_hush"
+    /** Legacy key from the removed Instant Hush feature; cleared on install/update. */
+    LEGACY_TAB_HUSH: "muffle_tab_hush"
   });
 
   /** @type {any} */
@@ -79,7 +79,6 @@
     const out = {};
 
     if (typeof src.enabled === "boolean") out.enabled = src.enabled;
-    if (typeof src.hushMax === "boolean") out.hushMax = src.hushMax;
     if (typeof src.freezeMotion === "boolean") out.freezeMotion = src.freezeMotion;
     if (typeof src.calmTypography === "boolean") out.calmTypography = src.calmTypography;
     if (typeof src.clearClutter === "boolean") out.clearClutter = src.clearClutter;
@@ -269,164 +268,16 @@
   }
 
   /**
-   * Resolve the effective MuffleProfile for a hostname and optional tab Hush flag.
+   * Resolve the effective MuffleProfile for a hostname.
    * @param {string} hostname
-   * @param {boolean} [tabHush]
    * @returns {Promise<MuffleProfile>}
    */
-  async function resolveForHostname(hostname, tabHush = false) {
+  async function resolveForHostname(hostname) {
     const defaults = getDefaults();
     const state = await getState();
     const host = normalizeHostname(hostname);
     const override = host ? state.sites[host] ?? null : null;
-    return defaults.resolveProfile(state.global, override, tabHush);
-  }
-
-  /**
-   * Read per-tab Instant Hush state.
-   * @param {number} tabId
-   * @returns {Promise<boolean>}
-   */
-  async function getTabHush(tabId) {
-    if (typeof tabId !== "number" || tabId < 0) return false;
-    const area = getStorageArea();
-    const raw = await area.get(STORAGE_KEYS.TAB_HUSH);
-    const map = raw[STORAGE_KEYS.TAB_HUSH];
-    if (!map || typeof map !== "object") return false;
-    return Boolean(map[String(tabId)]);
-  }
-
-  /**
-   * Set per-tab Instant Hush state.
-   * @param {number} tabId
-   * @param {boolean} hush
-   * @returns {Promise<boolean>}
-   */
-  async function setTabHush(tabId, hush) {
-    if (typeof tabId !== "number" || tabId < 0) return false;
-    const area = getStorageArea();
-    const raw = await area.get(STORAGE_KEYS.TAB_HUSH);
-    const map =
-      raw[STORAGE_KEYS.TAB_HUSH] && typeof raw[STORAGE_KEYS.TAB_HUSH] === "object"
-        ? { ...raw[STORAGE_KEYS.TAB_HUSH] }
-        : {};
-    const next = Boolean(hush);
-    if (next) {
-      map[String(tabId)] = true;
-    } else {
-      delete map[String(tabId)];
-    }
-    await area.set({ [STORAGE_KEYS.TAB_HUSH]: map });
-    return next;
-  }
-
-  /**
-   * Clear per-tab Instant Hush state when a tab closes.
-   * @param {number} tabId
-   * @returns {Promise<void>}
-   */
-  async function clearTabHush(tabId) {
-    await setTabHush(tabId, false);
-  }
-
-  /**
-   * Export global settings and site overrides as a pretty-printed JSON string.
-   * @returns {Promise<string>}
-   */
-  async function exportJSON() {
-    const state = await getState();
-    return JSON.stringify(
-      {
-        version: state.version,
-        exportedAt: new Date().toISOString(),
-        global: state.global,
-        sites: state.sites
-      },
-      null,
-      2
-    );
-  }
-
-  /**
-   * Validate parsed or raw JSON import data without mutating storage.
-   * @param {unknown} parsed
-   * @returns {{ ok: true, data: { version: number, global: MuffleProfile, sites: Record<string, "off" | Record<string, unknown>> } } | { ok: false, error: string }}
-   */
-  function validateImportData(parsed) {
-    const defaults = getDefaults();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ok: false, error: "Import payload must be a JSON object." };
-    }
-    const obj = /** @type {Record<string, unknown>} */ (parsed);
-
-    if (obj.version !== undefined) {
-      if (typeof obj.version !== "number" || !Number.isInteger(obj.version) || obj.version < 1) {
-        return { ok: false, error: "Invalid schema version." };
-      }
-      if (obj.version > defaults.VERSION) {
-        return {
-          ok: false,
-          error: `Unsupported schema version ${obj.version} (max supported: ${defaults.VERSION}).`
-        };
-      }
-    }
-
-    if (!obj.global || typeof obj.global !== "object" || Array.isArray(obj.global)) {
-      return { ok: false, error: "Missing or invalid 'global' profile object." };
-    }
-
-    if (obj.sites !== undefined && (typeof obj.sites !== "object" || obj.sites === null || Array.isArray(obj.sites))) {
-      return { ok: false, error: "Invalid 'sites' map; expected an object keyed by hostname." };
-    }
-
-    const normalizedGlobal = defaults.normalizeProfile(obj.global, defaults.DEFAULT_PROFILE);
-    const normalizedSites = normalizeSitesMap(obj.sites || {});
-
-    return {
-      ok: true,
-      data: {
-        version: defaults.VERSION,
-        global: normalizedGlobal,
-        sites: normalizedSites
-      }
-    };
-  }
-
-  /**
-   * Parse, validate, and persist an exported JSON string.
-   * @param {string} jsonString
-   * @returns {Promise<{ ok: true, global: MuffleProfile, sites: Record<string, "off" | Record<string, unknown>> } | { ok: false, error: string }>}
-   */
-  async function importJSON(jsonString) {
-    if (typeof jsonString !== "string" || !jsonString.trim()) {
-      return { ok: false, error: "Import input is empty." };
-    }
-
-    /** @type {unknown} */
-    let parsed;
-    try {
-      parsed = JSON.parse(jsonString);
-    } catch {
-      return { ok: false, error: "Invalid JSON syntax." };
-    }
-
-    const validation = validateImportData(parsed);
-    if (!("data" in validation)) {
-      return { ok: false, error: validation.error };
-    }
-
-    const area = getStorageArea();
-    await area.set({
-      [STORAGE_KEYS.VERSION]: validation.data.version,
-      [STORAGE_KEYS.GLOBAL]: validation.data.global,
-      [STORAGE_KEYS.SITES]: validation.data.sites
-    });
-
-    return {
-      ok: true,
-      global: validation.data.global,
-      sites: validation.data.sites
-    };
+    return defaults.resolveProfile(state.global, override);
   }
 
   /** @type {any} */ (globalThis).MuffleStorage = {
@@ -440,12 +291,6 @@
     setSiteOverride,
     removeSiteOverride,
     resolveForHostname,
-    getTabHush,
-    setTabHush,
-    clearTabHush,
-    exportJSON,
-    validateImportData,
-    importJSON,
     _setStorageArea
   };
 })();
