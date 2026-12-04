@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <title>Muffle — Settle mark</title>
+  <!--
+    How the wave is built
+    - Five bends, alternating up and down, all the SAME width: one every 13.4 units
+      (peaks/dips at x = 21, 34.4, 47.8, 61.2, 74.6). Flat line at y = 54.9.
+    - Height of each bend above/below the flat line: 19, 10, 11.5, 6.5, 6.5.
+    - Each bend is a node with level handles; one smooth curve runs from each
+      peak to the next dip. Handle lengths were tuned so every bend is equally
+      round (centre-line radius about 4, just over half the 7 stroke, so the
+      insides never pinch to a point).
+
+    Editing
+    - "C x1 y1, x2 y2, x y": x1/y1 is the handle leaving the previous bend,
+      x2/y2 the handle arriving at this one, x/y the bend itself.
+    - Longer handles = squarer, rounder bends. Shorter handles = more pointed
+      bends. If the handles get much shorter, the insides pinch again.
+    - Tile color: fill on #tile (Moss #3D7A68; dark mode #5BA18C; Hush #4A6FA5).
+    - Wave color: stroke on #wave. Hushed version: d="M14.5 54.9 L87 54.9".
+  -->
+  <rect id="tile" x="0" y="0" width="100" height="100" rx="13" fill="#3D7A68"/>
+  <path id="wave"
+        d="M14.5 55.8
+           C14.5 39.84, 16.39 35.9, 21 35.9
+           C31.04 35.9, 24.37 64.9, 34.4 64.9
+           C43.24 64.9, 38.72 43.4, 47.8 43.4
+           C57.11 43.4, 52.94 61.4, 61.2 61.4
+           C67.39 61.4, 67.73 48.4, 74.6 48.4
+           C80.79 48.4, 79.64 54.9, 85.1 54.9
+           L87 54.9"
+        fill="none" stroke="#FFFFFF" stroke-width="7"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 200" width="840" height="200">
+  <title>Muffle — logo lockup</title>
+  <!--
+    Based on "muffle logo.svg", with the wave redrawn for consistency.
+    The mark is drawn in a 100 x 100 box and scaled 2x. See muffle-mark.svg
+    for how the wave is built and how to edit it.
+    The wordmark is live Arial Bold text. Convert it to outlines before shipping.
+  -->
+  <g id="mark" transform="scale(2)">
+    <rect id="tile" x="0" y="0" width="100" height="100" rx="13" fill="#3D7A68"/>
+    <path id="wave"
+          d="M14.5 55.8
+           C14.5 39.84, 16.39 35.9, 21 35.9
+           C31.04 35.9, 24.37 64.9, 34.4 64.9
+           C43.24 64.9, 38.72 43.4, 47.8 43.4
+           C57.11 43.4, 52.94 61.4, 61.2 61.4
+           C67.39 61.4, 67.73 48.4, 74.6 48.4
+           C80.79 48.4, 79.64 54.9, 85.1 54.9
+           L87 54.9"
+          fill="none" stroke="#FFFFFF" stroke-width="7"
+          stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g id="wordmark" transform="matrix(2,0,0,2,227,148)">
+    <text x="0" y="0" style="font-family:'Arial-BoldMT', 'Arial', sans-serif;font-weight:700;font-size:80px;fill:rgb(28,33,30);">m<tspan x="68.253px 114.24px 184.368px " y="0px 0px 0px ">uﬄe</tspan></text>
+  </g>
+</svg>

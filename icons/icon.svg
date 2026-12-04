@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="32" height="32">
+  <rect id="tile" x="0" y="0" width="100" height="100" rx="13" fill="#3D7A68"/>
+  <path id="wave"
+        d="M14.5 55.8
+           C14.5 39.84, 16.39 35.9, 21 35.9
+           C31.04 35.9, 24.37 64.9, 34.4 64.9
+           C43.24 64.9, 38.72 43.4, 47.8 43.4
+           C57.11 43.4, 52.94 61.4, 61.2 61.4
+           C67.39 61.4, 67.73 48.4, 74.6 48.4
+           C80.79 48.4, 79.64 54.9, 85.1 54.9
+           L87 54.9"
+        fill="none" stroke="#FFFFFF" stroke-width="7"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

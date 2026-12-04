@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 840 200" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linecap:round;stroke-linejoin:round;">
+    <g id="mark" transform="matrix(2,0,0,2,0,0)">
+        <path id="tile" d="M87,0C94.175,0 100,5.825 100,13L100,87C100,94.175 94.175,100 87,100L13,100C5.825,100 0,94.175 0,87L0,13C0,5.825 5.825,0 13,0L87,0Z" style="fill:rgb(61,122,104);"/>
+        <g transform="matrix(1,0,0,1,0.212199,2.717669)">
+            <g id="wave" transform="matrix(1,0,0,1,-0.893491,0.719197)">
+                <path d="M85.867,51.468C85.867,51.468 83.262,51.439 79.283,51.468C77.682,51.48 72.465,44.966 71.25,44.929C67.849,44.825 65.522,55.79 60.767,55.728C57.11,55.68 53.68,37.886 49.821,38.765C45.962,39.645 43.42,60.864 37.614,61.003C33.108,61.11 32.596,54.051 31.246,45.251C30.047,37.435 28.363,29.959 23.952,29.877C18.675,29.779 16.977,42.457 17.233,52.403" style="fill:none;fill-rule:nonzero;stroke:white;stroke-width:7px;"/>
+            </g>
+            <g transform="matrix(0.5,0,0,0.5,0.26371,0.477375)">
+                <path d="M43.754,70.116L45.568,66.339L47.428,69.417C47.428,69.417 46.881,68.672 46.387,68C46.215,67.766 45.937,67.635 45.648,67.65C45.358,67.665 45.096,67.824 44.949,68.075C44.416,68.986 43.754,70.116 43.754,70.116Z" style="fill:white;stroke:black;stroke-opacity:0;stroke-width:0.1px;stroke-miterlimit:1.5;"/>
+            </g>
+            <g transform="matrix(-0.5,0,0,-0.5,59.357552,92.47352)">
+                <path d="M44.339,70.696L45.664,68.392L46.702,70.775C46.702,70.775 46.525,70.444 46.315,70.054C46.174,69.791 45.906,69.619 45.608,69.602C45.309,69.584 45.023,69.722 44.851,69.967C44.577,70.356 44.339,70.696 44.339,70.696Z" style="fill:white;stroke:black;stroke-opacity:0;stroke-width:0.1px;stroke-miterlimit:1.5;"/>
+            </g>
+            <g transform="matrix(-0.64502,-0,0,0.536031,78.911898,8.049404)">
+                <path d="M44.925,70.618C44.925,70.618 45.353,68.508 45.739,68.504C46.126,68.5 46.431,70.647 46.431,70.647C46.431,70.647 46.368,70.487 46.278,70.26C46.168,69.982 45.936,69.804 45.68,69.801C45.424,69.799 45.189,69.973 45.076,70.249C44.987,70.466 44.925,70.618 44.925,70.618Z" style="fill:white;stroke:black;stroke-opacity:0;stroke-width:0.08px;stroke-miterlimit:1.5;"/>
+            </g>
+            <g transform="matrix(-0.64502,0,0,-0.536031,89.926349,89.097383)">
+                <path d="M44.435,70.338C44.435,70.338 45.277,68.396 45.664,68.392C46.05,68.388 46.57,70.504 46.57,70.504C46.57,70.504 46.364,70.025 46.149,69.523C46.044,69.278 45.842,69.115 45.613,69.091C45.385,69.067 45.162,69.186 45.024,69.406C44.725,69.878 44.435,70.338 44.435,70.338Z" style="fill:white;stroke:black;stroke-opacity:0;stroke-width:0.08px;stroke-miterlimit:1.5;"/>
+            </g>
+            <g transform="matrix(-0.64502,-0,0,0.536031,99.890242,13.291971)">
+                <path d="M44.468,70.104C44.468,70.104 45.356,68.422 45.742,68.418C46.128,68.414 46.686,70.104 46.686,70.104C46.686,70.104 46.437,69.714 46.193,69.334C46.077,69.152 45.902,69.038 45.712,69.022C45.521,69.006 45.334,69.088 45.198,69.248C44.852,69.653 44.468,70.104 44.468,70.104Z" style="fill:white;stroke:black;stroke-opacity:0;stroke-width:0.08px;stroke-miterlimit:1.5;"/>
+            </g>
+        </g>
+    </g>
+    <g id="wordmark" transform="matrix(2,0,0,2,227,148)">
+        <g transform="matrix(80,0,0,80,114.24,0)">
+        </g>
+        <g transform="matrix(80,0,0,80,139.159024,0)">
+        </g>
+        <g transform="matrix(80,0,0,80,164.078049,0)">
+        </g>
+        <text x="0px" y="0px" style="font-family:'Arial-BoldMT', 'Arial', sans-serif;font-weight:700;font-size:80px;fill:rgb(28,33,30);">m<tspan x="68.253px 114.24px 184.368px " y="0px 0px 0px ">uﬄe</tspan></text>
+    </g>
+</svg>
