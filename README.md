@@ -85,3 +85,10 @@ Firefox uses `background.scripts` and Chrome uses `background.service_worker`; e
 ## License
 
 [MIT](LICENSE) © Synaptech LLC
+
+<a href="https://synaptech.co">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/store/synaptech-lockup-light.png">
+    <img src="branding/store/synaptech-lockup-dark.png" alt="Synaptech" width="180">
+  </picture>
+</a>
