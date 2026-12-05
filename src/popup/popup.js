@@ -1,11 +1,33 @@
 /**
  * Muffle popup UI controller.
- * Manages per-site overrides and global defaults.
+ * First-run preset picker, per-site mode, comfort presets, a live tally of
+ * what Muffle calmed on this page, the element picker, and fine-tuning.
  */
 (() => {
   const chromeApi = /** @type {any} */ (globalThis).chrome;
   const defaults = /** @type {any} */ (globalThis).MuffleDefaults;
   const storage = /** @type {any} */ (globalThis).MuffleStorage;
+
+  /** Preset id → icon symbol id. */
+  const PRESET_ICONS = Object.freeze({
+    calm: "#i-calm",
+    light: "#i-light",
+    motion: "#i-motion",
+    focus: "#i-focus"
+  });
+
+  /** Fine-tune switches backed by plain boolean profile keys. */
+  const BOOLEAN_CONTROLS = Object.freeze([
+    "freezeMotion",
+    "silenceAudio",
+    "quietImages",
+    "calmTypography",
+    "easyReading",
+    "clearClutter",
+    "quietAds"
+  ]);
+
+  const FINETUNE_KEY = "muffle.popup.finetuneOpen";
 
   /** @type {number | null} */
   let activeTabId = null;
@@ -13,16 +35,21 @@
   let isSupportedTab = false;
   /** @type {"global" | "custom" | "off"} */
   let siteMode = "global";
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let tallyTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let feedbackTimer = null;
 
   /**
    * Query an element by ID with type narrowing.
+   * @template {HTMLElement} T
    * @param {string} id
-   * @returns {HTMLElement}
+   * @returns {T}
    */
   function byId(id) {
     const el = document.getElementById(id);
     if (!el) throw new Error(`Missing popup element #${id}`);
-    return el;
+    return /** @type {T} */ (el);
   }
 
   /**
@@ -36,9 +63,6 @@
       byId("feedback").textContent = "";
     }, 3200);
   }
-
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let feedbackTimer = null;
 
   /**
    * Paint a range input's filled track to match its value.
@@ -81,6 +105,177 @@
   }
 
   /**
+   * Send a message to the page's top frame.
+   * @param {Record<string, unknown>} message
+   * @returns {Promise<any>}
+   */
+  async function sendToPage(message) {
+    if (activeTabId === null || !chromeApi?.tabs?.sendMessage) return null;
+    try {
+      return await chromeApi.tabs.sendMessage(activeTabId, message, { frameId: 0 });
+    } catch {
+      return null;
+    }
+  }
+
+  // ---------- Presets ----------
+
+  /**
+   * Build one preset button from the template.
+   * @param {{ id: string, title: string, sub: string }} info
+   * @returns {HTMLButtonElement}
+   */
+  function buildPreset(info) {
+    const tpl = /** @type {HTMLTemplateElement} */ (byId("tpl-preset"));
+    const node = /** @type {HTMLButtonElement} */ (
+      /** @type {DocumentFragment} */ (tpl.content.cloneNode(true)).firstElementChild
+    );
+    node.dataset.preset = info.id;
+    node.querySelector("use")?.setAttribute("href", /** @type {any} */ (PRESET_ICONS)[info.id]);
+    /** @type {HTMLElement} */ (node.querySelector(".preset-title")).textContent = info.title;
+    /** @type {HTMLElement} */ (node.querySelector(".preset-sub")).textContent = info.sub;
+    return node;
+  }
+
+  /**
+   * Render presets into the welcome list and the comfort grid once.
+   */
+  function buildPresets() {
+    const grid = byId("preset-grid");
+    const list = byId("welcome-list");
+    for (const info of defaults.PRESET_INFO) {
+      const tile = buildPreset(info);
+      tile.addEventListener("click", () => applyPreset(info.id, info.title));
+      grid.appendChild(tile);
+
+      const item = buildPreset(info);
+      item.classList.add("preset-wide");
+      item.setAttribute("role", "listitem");
+      item.removeAttribute("aria-checked");
+      item.addEventListener("click", () => finishWelcome(info.id));
+      list.appendChild(item);
+    }
+
+    // Arrow keys move between presets, like a native radio group.
+    grid.addEventListener("keydown", (e) => {
+      const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+      if (!keys.includes(e.key)) return;
+      const tiles = /** @type {HTMLButtonElement[]} */ ([...grid.querySelectorAll(".preset")]);
+      const index = tiles.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+      if (index < 0) return;
+      e.preventDefault();
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+      tiles[(index + step + tiles.length) % tiles.length].focus();
+    });
+  }
+
+  /**
+   * Apply a preset to whatever is being edited (global or this site).
+   * @param {string} id
+   * @param {string} title
+   * @returns {Promise<void>}
+   */
+  async function applyPreset(id, title) {
+    const patch = defaults.presetPatch(id);
+    if (!patch) return;
+    await savePatch(patch);
+    setFeedback(`${title} is on${siteMode === "custom" ? ` for ${activeHostname}` : ""}.`);
+  }
+
+  // ---------- Welcome ----------
+
+  /**
+   * Show either the first-run picker or the main view.
+   * @param {boolean} welcome
+   */
+  function showView(welcome) {
+    byId("welcome").hidden = !welcome;
+    byId("main-view").hidden = welcome;
+  }
+
+  /**
+   * Complete first-run setup with a preset (or none, when skipped).
+   * @param {string | null} presetId
+   * @returns {Promise<void>}
+   */
+  async function finishWelcome(presetId) {
+    if (presetId) {
+      const patch = defaults.presetPatch(presetId);
+      await storage.setGlobalProfile({ ...patch, enabled: true });
+    }
+    await storage.setOnboarded();
+    notifyBadgeUpdate();
+    await render();
+    document.body.classList.add("is-arriving");
+    showView(false);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => document.body.classList.remove("is-arriving"));
+    });
+    const info = defaults.PRESET_INFO.find((/** @type {any} */ p) => p.id === presetId);
+    if (info) setFeedback(`${info.title} is on. Change it any time below.`);
+    startTally();
+  }
+
+  // ---------- Tally ----------
+
+  /**
+   * Describe what Muffle calmed on the page.
+   * @returns {Promise<void>}
+   */
+  async function refreshTally() {
+    const title = byId("tally-title");
+    const sub = byId("tally-sub");
+    const row = byId("tally");
+
+    if (!isSupportedTab) {
+      row.hidden = false;
+      title.textContent = "Muffle can't reach this page";
+      sub.textContent = "Browser pages and stores are off limits to extensions.";
+      return;
+    }
+    const status = await sendToPage({ type: "MUFFLE_GET_STATUS" });
+    if (!status) {
+      title.textContent = "Reload the page to calm it";
+      sub.textContent = "It was open before Muffle started.";
+      return;
+    }
+    if (!status.profile?.enabled) {
+      title.textContent = "Muffle is resting on this page";
+      sub.textContent = "";
+      return;
+    }
+    const c = status.counts || {};
+    /** @type {[number, string, string][]} */
+    const parts = [
+      [c.motion, "moving", "moving"],
+      [c.sound, "sound", "sounds"],
+      [c.clutter, "pop-up or bar", "pop-ups and bars"],
+      [c.ads, "ad", "ads"],
+      [c.images, "image", "images"],
+      [c.hidden, "hidden by you", "hidden by you"]
+    ];
+    const total = parts.reduce((sum, [n]) => sum + (Number(n) || 0), 0);
+    if (total === 0) {
+      title.textContent = "Nothing loud on this page";
+      sub.textContent = "Muffle is watching for anything that starts up.";
+      return;
+    }
+    title.textContent = `${total} ${total === 1 ? "thing" : "things"} calmed on this page`;
+    sub.textContent = parts
+      .filter(([n]) => n > 0)
+      .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+      .join(" · ");
+  }
+
+  function startTally() {
+    refreshTally();
+    if (tallyTimer) clearInterval(tallyTimer);
+    tallyTimer = setInterval(refreshTally, 2000);
+  }
+
+  // ---------- Render ----------
+
+  /**
    * Render UI state from current storage.
    * @returns {Promise<void>}
    */
@@ -98,76 +293,73 @@
       siteMode = "global";
     }
 
-    const effective = defaults.resolveProfile(state.global, override);
     const editable =
-      siteMode === "custom"
-        ? defaults.normalizeProfile(override, state.global)
-        : state.global;
+      siteMode === "custom" ? defaults.normalizeProfile(override, state.global) : state.global;
 
-    // Header pill
-    const pill = byId("status-pill");
-    const pillLabel = /** @type {HTMLElement} */ (pill.querySelector(".pill-label"));
-    pill.classList.remove("pill-on");
-    if (effective.enabled) {
-      pillLabel.textContent = "On";
-      pill.classList.add("pill-on");
-    } else {
-      pillLabel.textContent = "Off";
-    }
+    // Header master switch: always the global on/off, whatever the site mode.
+    const masterOn = Boolean(state.global.enabled);
+    /** @type {HTMLInputElement} */ (byId("ctrl-enabled")).checked = masterOn;
 
     // Site card
-    byId("site-hostname").textContent = activeHostname || (isSupportedTab ? "local file" : "restricted page");
+    byId("site-hostname").textContent =
+      activeHostname || (isSupportedTab ? "local file" : "restricted page");
     document.querySelectorAll("#site-mode-group .seg-btn").forEach((btn) => {
       const button = /** @type {HTMLButtonElement} */ (btn);
-      const mode = button.dataset.mode;
-      button.classList.toggle("is-active", mode === siteMode);
+      const active = button.dataset.mode === siteMode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
       button.disabled = !activeHostname;
     });
     const segGroup = byId("site-mode-group");
-    const modeIndex = { global: 0, custom: 1, off: 2 }[siteMode];
-    segGroup.style.setProperty("--i", String(modeIndex));
+    segGroup.style.setProperty("--i", String({ global: 0, custom: 1, off: 2 }[siteMode]));
     segGroup.classList.toggle("is-empty", !activeHostname);
 
-    // Scope hint & disabled state when site is "off"
-    const controlsCard = byId("controls-card");
-    controlsCard.classList.toggle("is-muted", siteMode === "off");
+    // Hide-something row
+    const hidden = activeHostname ? await storage.getHiddenSelectors(activeHostname) : [];
+    /** @type {HTMLButtonElement} */ (byId("btn-pick")).disabled = !isSupportedTab || !activeHostname;
+    byId("hidden-sub").textContent =
+      hidden.length > 0
+        ? `${hidden.length} ${hidden.length === 1 ? "part" : "parts"} hidden on this site`
+        : "Point and click. Remembered here.";
+    byId("btn-restore").hidden = hidden.length === 0;
 
+    // Scope + muted state
+    const resting = !masterOn || siteMode === "off";
+    document.body.classList.toggle("is-resting", resting);
     const hint = byId("scope-hint");
-    if (siteMode === "off") {
-      hint.textContent = `Bypassed on ${activeHostname}`;
+    if (!masterOn) {
+      hint.textContent = "Muffle is off everywhere";
+    } else if (siteMode === "off") {
+      hint.textContent = `Off on ${activeHostname}`;
     } else if (siteMode === "custom") {
-      hint.textContent = `Custom rules for ${activeHostname}`;
+      hint.textContent = `Just ${activeHostname}`;
     } else {
-      hint.textContent = "Editing global defaults";
+      hint.textContent = "Everywhere";
     }
 
-    // Populate controls from editable profile
-    const ctrlEnabled = /** @type {HTMLInputElement} */ (byId("ctrl-enabled"));
-    const ctrlMotion = /** @type {HTMLInputElement} */ (byId("ctrl-motion"));
-    const ctrlVisuals = /** @type {HTMLInputElement} */ (byId("ctrl-visuals"));
-    const ctrlSaturation = /** @type {HTMLInputElement} */ (byId("ctrl-saturation"));
-    const ctrlBrightness = /** @type {HTMLInputElement} */ (byId("ctrl-brightness"));
-    const ctrlWarmth = /** @type {HTMLInputElement} */ (byId("ctrl-warmth"));
-    const ctrlTypography = /** @type {HTMLInputElement} */ (byId("ctrl-typography"));
-    const ctrlClutter = /** @type {HTMLInputElement} */ (byId("ctrl-clutter"));
+    // Presets
+    const matched = defaults.matchPreset(editable);
+    document.querySelectorAll("#preset-grid .preset").forEach((node) => {
+      const tile = /** @type {HTMLButtonElement} */ (node);
+      const on = tile.dataset.preset === matched;
+      tile.classList.toggle("is-active", on);
+      tile.setAttribute("aria-checked", String(on));
+      // Roving tabindex: one tab stop for the group.
+      tile.tabIndex = on || (!matched && tile.dataset.preset === "calm") ? 0 : -1;
+    });
+    byId("tuned-note").hidden = Boolean(matched);
 
-    ctrlEnabled.checked = Boolean(editable.enabled);
-    ctrlMotion.checked = Boolean(editable.freezeMotion);
-    ctrlVisuals.checked = Boolean(editable.softenVisuals.enabled);
-    ctrlSaturation.value = String(editable.softenVisuals.saturation);
-    ctrlBrightness.value = String(editable.softenVisuals.brightness);
-    ctrlWarmth.value = String(editable.softenVisuals.warmth);
-    ctrlTypography.checked = Boolean(editable.calmTypography);
-    ctrlClutter.checked = Boolean(editable.clearClutter);
-
-    byId("val-saturation").textContent = `${editable.softenVisuals.saturation}%`;
-    byId("val-brightness").textContent = `${editable.softenVisuals.brightness}%`;
-    byId("val-warmth").textContent = `${editable.softenVisuals.warmth}%`;
-
-    paintRange(ctrlSaturation);
-    paintRange(ctrlBrightness);
-    paintRange(ctrlWarmth);
-
+    // Fine-tune controls
+    for (const key of BOOLEAN_CONTROLS) {
+      /** @type {HTMLInputElement} */ (byId(`ctrl-${key}`)).checked = Boolean(editable[key]);
+    }
+    /** @type {HTMLInputElement} */ (byId("ctrl-visuals")).checked = Boolean(editable.softenVisuals.enabled);
+    for (const key of ["saturation", "brightness", "warmth"]) {
+      const input = /** @type {HTMLInputElement} */ (byId(`ctrl-${key}`));
+      input.value = String(editable.softenVisuals[key]);
+      byId(`val-${key}`).textContent = `${editable.softenVisuals[key]}%`;
+      paintRange(input);
+    }
     byId("visual-sliders").classList.toggle("is-disabled", !editable.softenVisuals.enabled);
   }
 
@@ -184,7 +376,60 @@
     }
     notifyBadgeUpdate();
     await render();
+    setTimeout(refreshTally, 300);
   }
+
+  // ---------- Fine-tune disclosure ----------
+
+  /**
+   * Open or close the fine-tune section.
+   * @param {boolean} open
+   */
+  function setFinetune(open) {
+    byId("btn-finetune").setAttribute("aria-expanded", String(open));
+    byId("finetune").classList.toggle("is-open", open);
+    byId("finetune").inert = !open;
+    try {
+      localStorage.setItem(FINETUNE_KEY, open ? "1" : "0");
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  // ---------- Shortcuts ----------
+
+  /**
+   * Show the keyboard shortcuts the user has, if any.
+   * @returns {Promise<void>}
+   */
+  async function renderShortcuts() {
+    if (!chromeApi?.commands?.getAll) return;
+    try {
+      const commands = await chromeApi.commands.getAll();
+      /** @param {string} name */
+      const keyFor = (name) => commands.find((/** @type {any} */ c) => c.name === name)?.shortcut || "";
+      const toggleKey = keyFor("toggle-site");
+      const pickKey = keyFor("hide-element");
+      if (toggleKey) {
+        const hint = byId("shortcut-hint");
+        hint.textContent = "";
+        const kbd = document.createElement("kbd");
+        kbd.className = "kbd";
+        kbd.textContent = toggleKey;
+        hint.append(kbd, " turns Muffle on or off for a site");
+        hint.hidden = false;
+      }
+      if (pickKey) {
+        const kbd = byId("kbd-pick");
+        kbd.textContent = pickKey;
+        kbd.hidden = false;
+      }
+    } catch {
+      // Commands API unavailable.
+    }
+  }
+
+  // ---------- Events ----------
 
   /**
    * Wire up all popup event listeners.
@@ -205,39 +450,30 @@
         }
         notifyBadgeUpdate();
         await render();
+        setTimeout(refreshTally, 300);
       });
     });
 
-    // Toggles
-    byId("ctrl-enabled").addEventListener("change", (e) => {
-      savePatch({ enabled: /** @type {HTMLInputElement} */ (e.target).checked });
+    byId("ctrl-enabled").addEventListener("change", async (e) => {
+      await storage.setGlobalProfile({ enabled: /** @type {HTMLInputElement} */ (e.target).checked });
+      notifyBadgeUpdate();
+      await render();
+      setTimeout(refreshTally, 300);
     });
-    byId("ctrl-motion").addEventListener("change", (e) => {
-      savePatch({ freezeMotion: /** @type {HTMLInputElement} */ (e.target).checked });
-    });
+
+    for (const key of BOOLEAN_CONTROLS) {
+      byId(`ctrl-${key}`).addEventListener("change", (e) => {
+        savePatch({ [key]: /** @type {HTMLInputElement} */ (e.target).checked });
+      });
+    }
     byId("ctrl-visuals").addEventListener("change", (e) => {
-      savePatch({
-        softenVisuals: { enabled: /** @type {HTMLInputElement} */ (e.target).checked }
-      });
-    });
-    byId("ctrl-typography").addEventListener("change", (e) => {
-      savePatch({ calmTypography: /** @type {HTMLInputElement} */ (e.target).checked });
-    });
-    byId("ctrl-clutter").addEventListener("change", (e) => {
-      savePatch({ clearClutter: /** @type {HTMLInputElement} */ (e.target).checked });
+      savePatch({ softenVisuals: { enabled: /** @type {HTMLInputElement} */ (e.target).checked } });
     });
 
-    // Sliders (live output update on input, persist on change/input)
-    /**
-     * Bind a range slider to a softenVisuals property.
-     * @param {string} inputId
-     * @param {string} outputId
-     * @param {"saturation" | "brightness" | "warmth"} key
-     */
-    function bindSlider(inputId, outputId, key) {
-      const input = /** @type {HTMLInputElement} */ (byId(inputId));
+    for (const key of ["saturation", "brightness", "warmth"]) {
+      const input = /** @type {HTMLInputElement} */ (byId(`ctrl-${key}`));
       input.addEventListener("input", () => {
-        byId(outputId).textContent = `${input.value}%`;
+        byId(`val-${key}`).textContent = `${input.value}%`;
         paintRange(input);
       });
       input.addEventListener("change", () => {
@@ -245,24 +481,43 @@
       });
     }
 
-    bindSlider("ctrl-saturation", "val-saturation", "saturation");
-    bindSlider("ctrl-brightness", "val-brightness", "brightness");
-    bindSlider("ctrl-warmth", "val-warmth", "warmth");
+    // Element picker: hand off to the page and get out of the way.
+    byId("btn-pick").addEventListener("click", async () => {
+      const ok = await sendToPage({ type: "MUFFLE_START_PICKER" });
+      if (ok) {
+        window.close();
+      } else {
+        setFeedback("Reload the page, then try again.");
+      }
+    });
+    byId("btn-restore").addEventListener("click", async () => {
+      if (!activeHostname) return;
+      await storage.setHiddenSelectors(activeHostname, []);
+      await render();
+      setFeedback("Everything you hid is back.");
+    });
+
+    byId("btn-finetune").addEventListener("click", () => {
+      setFinetune(byId("btn-finetune").getAttribute("aria-expanded") !== "true");
+    });
+
+    byId("btn-skip-welcome").addEventListener("click", () => finishWelcome(null));
 
     // Reset defaults (two-step: first tap arms, second confirms)
     const resetBtn = byId("btn-reset");
+    const resetLabel = byId("btn-reset-label");
     /** @type {ReturnType<typeof setTimeout> | null} */
     let resetTimer = null;
     const disarmReset = () => {
       resetBtn.classList.remove("is-armed");
-      resetBtn.textContent = "Reset";
+      resetLabel.textContent = "Reset to defaults";
       if (resetTimer) clearTimeout(resetTimer);
       resetTimer = null;
     };
     resetBtn.addEventListener("click", async () => {
       if (!resetBtn.classList.contains("is-armed")) {
         resetBtn.classList.add("is-armed");
-        resetBtn.textContent = "Click again to reset";
+        resetLabel.textContent = "Click again to reset";
         resetTimer = setTimeout(disarmReset, 3000);
         return;
       }
@@ -293,8 +548,22 @@
       // Fallback gracefully if active tab cannot be queried.
     }
 
+    buildPresets();
     bindEvents();
+    let finetuneOpen = false;
+    try {
+      finetuneOpen = localStorage.getItem(FINETUNE_KEY) === "1";
+    } catch {
+      // Ignore.
+    }
+    setFinetune(finetuneOpen);
     await render();
+    renderShortcuts();
+
+    const onboarded = await storage.isOnboarded();
+    showView(!onboarded);
+    if (onboarded) startTally();
+
     // Enable transitions only after the first paint, so nothing slides in on open.
     requestAnimationFrame(() => {
       requestAnimationFrame(() => document.body.classList.add("is-ready"));

@@ -9,6 +9,10 @@
     VERSION: "muffle_version",
     GLOBAL: "muffle_global",
     SITES: "muffle_sites",
+    /** Per-hostname CSS selectors the user hid with the element picker. */
+    HIDDEN: "muffle_hidden",
+    /** Set once the user has picked a comfort preset on first run. */
+    ONBOARDED: "muffle_onboarded",
     /** Legacy key from the removed Instant Hush feature; cleared on install/update. */
     LEGACY_TAB_HUSH: "muffle_tab_hush"
   });
@@ -78,10 +82,9 @@
     /** @type {Record<string, unknown>} */
     const out = {};
 
-    if (typeof src.enabled === "boolean") out.enabled = src.enabled;
-    if (typeof src.freezeMotion === "boolean") out.freezeMotion = src.freezeMotion;
-    if (typeof src.calmTypography === "boolean") out.calmTypography = src.calmTypography;
-    if (typeof src.clearClutter === "boolean") out.clearClutter = src.clearClutter;
+    for (const key of defaults.BOOLEAN_KEYS) {
+      if (typeof src[key] === "boolean") out[key] = src[key];
+    }
 
     if (src.softenVisuals && typeof src.softenVisuals === "object" && !Array.isArray(src.softenVisuals)) {
       const sv = /** @type {Record<string, unknown>} */ (src.softenVisuals);
@@ -280,6 +283,92 @@
     return defaults.resolveProfile(state.global, override);
   }
 
+  /** Maximum selectors remembered per site, so storage stays small. */
+  const MAX_HIDDEN_PER_SITE = 200;
+
+  /**
+   * Read the selectors the user has hidden on a hostname.
+   * @param {string} hostname
+   * @returns {Promise<string[]>}
+   */
+  async function getHiddenSelectors(hostname) {
+    const host = normalizeHostname(hostname);
+    if (!host) return [];
+    const raw = await getStorageArea().get(STORAGE_KEYS.HIDDEN);
+    const map = raw[STORAGE_KEYS.HIDDEN];
+    const list = map && typeof map === "object" ? map[host] : null;
+    return Array.isArray(list) ? list.filter((s) => typeof s === "string" && s.length > 0) : [];
+  }
+
+  /**
+   * Replace the hidden-selector list for a hostname. An empty list removes it.
+   * @param {string} hostname
+   * @param {string[]} selectors
+   * @returns {Promise<string[]>}
+   */
+  async function setHiddenSelectors(hostname, selectors) {
+    const host = normalizeHostname(hostname);
+    if (!host) throw new Error("Cannot hide elements for empty hostname.");
+    const area = getStorageArea();
+    const raw = await area.get(STORAGE_KEYS.HIDDEN);
+    const map =
+      raw[STORAGE_KEYS.HIDDEN] && typeof raw[STORAGE_KEYS.HIDDEN] === "object"
+        ? { ...raw[STORAGE_KEYS.HIDDEN] }
+        : {};
+    const clean = [...new Set(selectors.filter((s) => typeof s === "string" && s.trim()))]
+      .map((s) => s.trim())
+      .slice(-MAX_HIDDEN_PER_SITE);
+    if (clean.length === 0) {
+      delete map[host];
+    } else {
+      map[host] = clean;
+    }
+    await area.set({ [STORAGE_KEYS.HIDDEN]: map });
+    return clean;
+  }
+
+  /**
+   * Remember one more hidden selector for a hostname.
+   * @param {string} hostname
+   * @param {string} selector
+   * @returns {Promise<string[]>}
+   */
+  async function addHiddenSelector(hostname, selector) {
+    const current = await getHiddenSelectors(hostname);
+    return setHiddenSelectors(hostname, [...current, selector]);
+  }
+
+  /**
+   * Forget one hidden selector (used by Undo).
+   * @param {string} hostname
+   * @param {string} selector
+   * @returns {Promise<string[]>}
+   */
+  async function removeHiddenSelector(hostname, selector) {
+    const current = await getHiddenSelectors(hostname);
+    return setHiddenSelectors(
+      hostname,
+      current.filter((s) => s !== selector)
+    );
+  }
+
+  /**
+   * Whether the first-run preset picker has been completed.
+   * @returns {Promise<boolean>}
+   */
+  async function isOnboarded() {
+    const raw = await getStorageArea().get(STORAGE_KEYS.ONBOARDED);
+    return raw[STORAGE_KEYS.ONBOARDED] === true;
+  }
+
+  /**
+   * Mark first-run setup as done.
+   * @returns {Promise<void>}
+   */
+  async function setOnboarded() {
+    await getStorageArea().set({ [STORAGE_KEYS.ONBOARDED]: true });
+  }
+
   /** @type {any} */ (globalThis).MuffleStorage = {
     STORAGE_KEYS,
     normalizeHostname,
@@ -291,6 +380,12 @@
     setSiteOverride,
     removeSiteOverride,
     resolveForHostname,
+    getHiddenSelectors,
+    setHiddenSelectors,
+    addHiddenSelector,
+    removeHiddenSelector,
+    isOnboarded,
+    setOnboarded,
     _setStorageArea
   };
 })();

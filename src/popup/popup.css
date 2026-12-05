@@ -1,9 +1,8 @@
 /*
  * Muffle popup — calm, grouped settings built on the Settle mark.
  *
- * Brand: Moss (#3D7A68 / dark #5BA18C) is the "on" colour. The Settle wave
- * appears in the pill and flattens to a still line when things go quiet,
- * the same way the mark does.
+ * Brand: Moss (#3D7A68 / dark #5BA18C) is the "on" colour. The header
+ * switch is the master on/off for Muffle everywhere.
  *
  * Motion is critically damped (no overshoot), feedback lands on press,
  * and every effect respects reduced-motion and contrast preferences.
@@ -12,21 +11,21 @@
 :root {
   color-scheme: light dark;
 
-  --bg: #f1f3ef;
+  --bg: #f2f2f1;
   --surface: #ffffff;
-  --surface-sunken: #e8ebe5;
-  --hairline: rgba(31, 36, 33, 0.1);
-  --text: #1c211e;
-  --muted: #646f68;
-  --faint: #9aa39c;
+  --surface-sunken: #e9e9e8;
+  --hairline: rgba(0, 0, 0, 0.1);
+  --text: #1d1d1f;
+  --muted: #6a6a6e;
+  --faint: #9f9fa3;
   --accent: #3d7a68;
   --accent-soft: rgba(61, 122, 104, 0.12);
   --danger: #b4533f;
-  --switch-off: #d7dbd4;
+  --switch-off: #dadadc;
   --knob: #ffffff;
-  --shadow-sm: 0 0 0 0.5px rgba(20, 30, 25, 0.07), 0 1px 2px rgba(20, 30, 25, 0.05);
-  --shadow-md: 0 0 0 0.5px rgba(20, 30, 25, 0.06), 0 1px 2px rgba(20, 30, 25, 0.04),
-    0 4px 12px -2px rgba(20, 30, 25, 0.08);
+  --shadow-sm: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04),
+    0 4px 12px -2px rgba(0, 0, 0, 0.08);
 
   /* Critically damped "spring": settles fast, never bounces. */
   --ease-settle: cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -36,7 +35,6 @@
 
   /* Concentric radii: outer = inner + padding. */
   --radius-card: 14px;   /* cards */
-  --radius-tile: 6px;    /* icon tiles inside an 8px inset */
   --radius-seg: 10px;    /* segmented track, 4px inside a card */
   --radius-thumb: 8px;   /* thumb, 2px inside the track */
 
@@ -47,18 +45,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #131614;
-    --surface: #1d221f;
-    --surface-sunken: #101311;
-    --hairline: rgba(231, 236, 232, 0.08);
-    --text: #e7ece8;
-    --muted: #9aa69e;
-    --faint: #66716a;
+    --bg: #141415;
+    --surface: #1f1f21;
+    --surface-sunken: #111112;
+    --hairline: rgba(255, 255, 255, 0.08);
+    --text: #ececee;
+    --muted: #a0a0a5;
+    --faint: #6c6c70;
     --accent: #5ba18c;
-      --accent-soft: rgba(91, 161, 140, 0.16);
-      --danger: #e08a76;
-    --switch-off: #39403b;
-    --knob: #f4f6f4;
+    --accent-soft: rgba(91, 161, 140, 0.16);
+    --danger: #e08a76;
+    --switch-off: #3a3a3d;
+    --knob: #f5f5f6;
     --shadow-sm: 0 0 0 0.5px rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 0 0 0.5px rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.3),
       0 6px 16px -4px rgba(0, 0, 0, 0.45);
@@ -86,37 +84,39 @@ input {
   color: inherit;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: opacity var(--t-move) var(--ease-settle);
+}
+
+.is-arriving .view {
+  opacity: 0;
+  transition: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .popup {
-  padding: 1rem 1rem 0.75rem;
+  padding: 0.75rem 0.875rem 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-}
-
-/* ---------- The Settle wave (shared) ---------- */
-
-.wave-path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-  d: path("M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9");
-}
-
-/* Off: same commands, every point on the rest line, so the wave can settle. */
-.pill:not(.pill-on) .wave-path {
-  d: path("M14.5 54.9 C14.5 54.9 16.39 54.9 21 54.9 C31.04 54.9 24.37 54.9 34.4 54.9 C43.24 54.9 38.72 54.9 47.8 54.9 C57.11 54.9 52.94 54.9 61.2 54.9 C67.39 54.9 67.73 54.9 74.6 54.9 C80.79 54.9 79.64 54.9 85.1 54.9 L87 54.9");
-}
-
-.is-ready .wave-path {
-  transition: d var(--t-settle) var(--ease-settle);
+  gap: 0.75rem;
 }
 
 /* ---------- Header ---------- */
@@ -131,7 +131,7 @@ input {
   width: 36px;
   height: 36px;
   flex: none;   /* the SVG draws its own rounded tile */
-  filter: drop-shadow(0 1px 1.5px rgba(20, 40, 32, 0.18));
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.18));
 }
 
 .brand {
@@ -156,37 +156,8 @@ input {
   letter-spacing: 0.005em;
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  height: 1.625rem;
-  padding: 0 0.6875rem 0 0.5625rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--surface-sunken);
-  transition: color var(--t-move) var(--ease-settle), background-color var(--t-move) var(--ease-settle);
-}
-
-.pill-wave {
-  display: block;
-  flex: none;
-  overflow: visible;
-}
-
-.pill .wave-path {
-  stroke-width: 1.5px;
-}
-
-.pill-label {
-  min-width: 1.75em;   /* "On" / "Off" swap without nudging the pill */
-}
-
-.pill-on {
-  color: var(--accent);
-  background: var(--accent-soft);
+.switch-master {
+  margin-left: auto;
 }
 
 /* ---------- Grouped sections ---------- */
@@ -224,7 +195,11 @@ input {
   box-shadow: var(--shadow-sm);
 }
 
-#site-card .card {
+/* The list indents rows for its hairlines; the control spans the full card
+   with an even 4px inset, so its radius stays concentric (14 = 10 + 4). */
+.seg-wrap {
+  position: relative;
+  margin-left: -0.875rem;
   padding: 4px;
 }
 
@@ -300,9 +275,7 @@ input {
 /* ---------- Settings list ---------- */
 
 .list {
-  --icon: 1.75rem;
-  --icon-gap: 0.75rem;
-  padding: 0 0 0 0.75rem;
+  padding: 0 0 0 0.875rem;
   transition: opacity var(--t-move) var(--ease-settle);
 }
 
@@ -316,7 +289,7 @@ input {
   content: "";
   position: absolute;
   top: 0;
-  left: calc(var(--icon) + var(--icon-gap));
+  left: 0;
   right: 0;
   height: 1px;
   transform: scaleY(0.5);
@@ -327,43 +300,10 @@ input {
 .row {
   display: flex;
   align-items: center;
-  gap: var(--icon-gap);
-  min-height: 3rem;
-  padding: 0.5625rem 0.875rem 0.5625rem 0;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.4375rem 0.875rem 0.4375rem 0;
   cursor: pointer;
-}
-
-.row-icon {
-  display: grid;
-  place-items: center;
-  width: var(--icon);
-  height: var(--icon);
-  flex: none;
-  border-radius: var(--radius-tile);
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.row-icon svg {
-  overflow: visible;
-}
-
-.row-icon path,
-.row-icon circle {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.row-icon .fill {
-  fill: currentColor;
-  stroke: none;
-}
-
-.row-icon .wave-path {
-  stroke-width: 1.75px;
 }
 
 .row-text {
@@ -388,9 +328,301 @@ input {
   text-wrap: pretty;
 }
 
-.controls-card.is-muted {
+.row-static {
+  cursor: default;
+}
+
+.row-button {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  border-radius: 0 0 var(--radius-card) 0;
+  transition: background-color var(--t-press) ease-out;
+}
+
+.row-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .row-button:hover:not(:disabled) .row-title {
+    color: var(--accent);
+  }
+}
+
+.row-button:active:not(:disabled) .row-icon {
+  transform: scale(0.96);
+}
+
+.row-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-press) ease-out;
+}
+
+.row-pair {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.restore-btn {
+  flex: none;
+  margin-right: 0.5rem;
+}
+
+.tally .row-title,
+.tally .row-sub {
+  font-variant-numeric: tabular-nums;
+}
+
+.kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 -0.5px 0 var(--hairline);
+  font: 500 0.6875rem/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- Resting (off here or everywhere) ---------- */
+
+.preset-grid,
+.controls {
+  transition: opacity var(--t-move) var(--ease-settle);
+}
+
+.is-resting .preset-grid,
+.is-resting .controls,
+.is-resting .tuned-note {
   opacity: 0.45;
   pointer-events: none;
+}
+
+/* ---------- Comfort presets ---------- */
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+
+.preset {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  min-height: 5.25rem;
+  padding: 0.6875rem 0.75rem 0.75rem;
+  border: none;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow var(--t-move) var(--ease-settle),
+    background-color var(--t-move) var(--ease-settle),
+    transform var(--t-press) ease-out;
+}
+
+@media (hover: hover) {
+  .preset:hover:not(.is-active) {
+    box-shadow: var(--shadow-md);
+  }
+}
+
+.preset:active {
+  transform: scale(0.96);
+}
+
+.preset.is-active {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-sm);
+}
+
+.preset-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: color var(--t-move) var(--ease-settle);
+}
+
+.preset.is-active .preset-icon {
+  color: var(--accent);
+}
+
+.preset-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.preset-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.003em;
+}
+
+.preset-sub {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+  text-wrap: pretty;
+}
+
+.tuned-note {
+  margin: 0;
+  padding: 0 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+/* ---------- Welcome (first run) ---------- */
+
+.welcome-head {
+  padding: 0.25rem 0.25rem 0;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.welcome-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.welcome-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.preset-wide {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.625rem 0.875rem;
+}
+
+.preset-wide .preset-icon {
+  color: var(--accent);
+}
+
+#btn-skip-welcome {
+  align-self: center;
+  color: var(--muted);
+}
+
+/* ---------- Fine-tune disclosure ---------- */
+
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  min-height: 2rem;
+  margin-left: -0.125rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--t-press) ease-out, background-color var(--t-press) ease-out;
+}
+
+@media (hover: hover) {
+  .disclosure:hover {
+    color: var(--text);
+    background: var(--accent-soft);
+  }
+}
+
+.disclosure-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--t-move) var(--ease-settle);
+}
+
+.disclosure[aria-expanded="true"] .disclosure-icon {
+  transform: rotate(90deg);
+}
+
+/* Height animates with grid rows: interruptible, and no measuring in JS. */
+.collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+
+.is-ready .collapsible {
+  transition: grid-template-rows var(--t-move) var(--ease-settle);
+}
+
+.collapsible.is-open {
+  grid-template-rows: 1fr;
+}
+
+.collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  padding: 0.125rem 0 0.25rem;
+}
+
+.sub-header {
+  margin: 0.3125rem 0 0;
+  padding: 0 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.sub-header:first-child {
+  margin-top: 0;
 }
 
 /* ---------- Switch ---------- */
@@ -448,8 +680,8 @@ input {
 .sliders {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0 0.875rem 0.875rem calc(var(--icon) + var(--icon-gap));
+  gap: 0.125rem;
+  padding: 0 0.875rem 0.5rem 0;
   transition: opacity var(--t-move) var(--ease-settle);
 }
 
@@ -459,19 +691,27 @@ input {
 }
 
 .slider-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.slider-head {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 2.25rem;
+  align-items: center;
+  column-gap: 0.625rem;
   font-size: 0.75rem;
   color: var(--muted);
 }
 
+/* Label, track and value share one line: the head's children join the grid. */
+.slider-head {
+  display: contents;
+}
+
+.slider-row .range {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .slider-head output {
+  grid-column: 3;
+  text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text);
   font-weight: 500;
@@ -515,6 +755,28 @@ input {
   transform: scale(1.12);
 }
 
+/* Firefox */
+.range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--switch-off);
+}
+
+.range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
 /* ---------- Footer ---------- */
 
 .footer {
@@ -524,20 +786,40 @@ input {
   gap: 0.125rem;
 }
 
-.footer-actions {
+.reset-area {
   display: flex;
-  align-items: center;
-  gap: 0.125rem;
+  justify-content: center;
+  padding-top: 0.25rem;
 }
 
-.dot-sep {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--faint);
+.shortcut-hint {
+  margin: 0 0 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.shortcut-hint .kbd {
+  margin-right: 0.25rem;
+}
+
+#btn-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.btn-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .text-btn {
+  position: relative;
   min-height: 2rem;
   border: none;
   background: transparent;
@@ -551,6 +833,13 @@ input {
     background-color var(--t-press) ease-out,
     color var(--t-move) var(--ease-settle),
     transform var(--t-press) ease-out;
+}
+
+/* Extend the hit area without changing the look. */
+.text-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 @media (hover: hover) {
@@ -596,6 +885,29 @@ input {
   text-wrap: balance;
 }
 
+.credit {
+  margin: 0.125rem 0 0;
+  font-size: 0.6875rem;
+  color: var(--faint);
+  letter-spacing: 0.01em;
+  text-align: center;
+}
+
+.credit a {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 3px;
+}
+
+@media (hover: hover) {
+  .credit a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 /* ---------- Accessibility preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -607,6 +919,8 @@ input {
 
   .seg-btn:active:not(:disabled):not(.is-active),
   .text-btn:active,
+  .preset:active,
+  .row-button:active .row-icon,
   .range:active::-webkit-slider-thumb {
     transform: none;
   }
@@ -615,13 +929,18 @@ input {
 @media (prefers-contrast: more) {
   :root {
     --hairline: rgba(0, 0, 0, 0.35);
-    --muted: #4a524c;
-    --faint: #5b645e;
+    --muted: #4d4d50;
+    --faint: #5e5e62;
   }
 
-  .card {
+  .card,
+  .preset {
     box-shadow: none;
     outline: 1px solid var(--hairline);
+  }
+
+  .preset.is-active {
+    outline: 2px solid var(--accent);
   }
 
   .switch {
@@ -632,7 +951,7 @@ input {
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root {
     --hairline: rgba(255, 255, 255, 0.4);
-    --muted: #c4cdc7;
-    --faint: #aab4ad;
+    --muted: #c8c8cc;
+    --faint: #b0b0b4;
   }
 }

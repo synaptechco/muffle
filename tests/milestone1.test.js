@@ -43,8 +43,8 @@ function createMemoryStorage() {
 
 test("MuffleDefaults: presets and normalizeProfile clamping", () => {
   assert.equal(MuffleDefaults.VERSION, 1);
-  assert.equal(MuffleDefaults.PRESETS.default.enabled, true);
-  assert.equal("hushMax" in MuffleDefaults.PRESETS.default, false);
+  assert.equal(MuffleDefaults.DEFAULT_PROFILE.enabled, true);
+  assert.equal("hushMax" in MuffleDefaults.DEFAULT_PROFILE, false);
 
   const clamped = MuffleDefaults.normalizeProfile({
     enabled: true,
@@ -60,7 +60,7 @@ test("MuffleDefaults: presets and normalizeProfile clamping", () => {
 });
 
 test("MuffleDefaults: resolveProfile handles off bypass and partial merge", () => {
-  const globalProfile = MuffleDefaults.PRESETS.default;
+  const globalProfile = MuffleDefaults.DEFAULT_PROFILE;
 
   const bypassed = MuffleDefaults.resolveProfile(globalProfile, "off");
   assert.equal(bypassed.enabled, false);
@@ -81,6 +81,16 @@ test("MuffleDefaults: resolveProfile handles off bypass and partial merge", () =
     partial.softenVisuals.brightness,
     globalProfile.softenVisuals.brightness
   );
+});
+
+test("MuffleDefaults: global enabled is a master switch over custom sites", () => {
+  const globalOff = { ...MuffleDefaults.DEFAULT_PROFILE, enabled: false };
+  const custom = MuffleDefaults.resolveProfile(globalOff, { enabled: true, freezeMotion: false });
+  assert.equal(custom.enabled, false);
+  assert.equal(custom.freezeMotion, false);
+
+  const siteDisabled = MuffleDefaults.resolveProfile(MuffleDefaults.DEFAULT_PROFILE, { enabled: false });
+  assert.equal(siteDisabled.enabled, false);
 });
 
 test("MuffleStorage: global and per-site override persistence", async () => {

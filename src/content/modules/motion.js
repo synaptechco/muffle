@@ -14,6 +14,8 @@
   const trackedVideos = new WeakMap();
   /** @type {Set<HTMLVideoElement>} */
   const activeVideos = new Set();
+  /** @type {Set<HTMLVideoElement>} */
+  const pausedVideos = new Set();
 
   /** @type {Map<HTMLImageElement, { canvas: HTMLCanvasElement, src: string }>} */
   const frozenGifs = new Map();
@@ -152,6 +154,7 @@
   function pauseVideo(video) {
     try {
       video.pause();
+      pausedVideos.add(video);
     } catch {
       // Ignore media pause errors.
     }
@@ -197,7 +200,10 @@
     if (!active) return;
     const target = event.target;
     if (!(target instanceof HTMLVideoElement)) return;
-    if (hasUserGesture()) return;
+    if (hasUserGesture()) {
+      pausedVideos.delete(target);
+      return;
+    }
     processVideo(target);
     pauseVideo(target);
   }
@@ -282,6 +288,7 @@
       trackedVideos.delete(video);
     }
     activeVideos.clear();
+    pausedVideos.clear();
 
     for (const anim of pausedAnimations) {
       try {
@@ -338,6 +345,12 @@
   /** @type {any} */ (globalThis).MuffleMotion = {
     update,
     scan,
-    isActive: () => active
+    isActive: () => active,
+    count: () =>
+      frozenGifs.size +
+      pausedVideos.size +
+      pausedAnimations.size +
+      pausedSvgs.size +
+      stoppedMarquees.size
   };
 })();

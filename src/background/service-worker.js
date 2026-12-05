@@ -1,6 +1,8 @@
 /**
  * Muffle background service worker (MV3).
- * Handles extension badge updates.
+ * Handles extension badge updates and keyboard shortcuts.
+ * In Firefox the same file runs as a background script (see manifest
+ * background.scripts), where importScripts doesn't exist and isn't needed.
  */
 (() => {
   const g = /** @type {any} */ (globalThis);
@@ -114,7 +116,7 @@
   }
 
   if (chromeApi?.runtime) {
-    chromeApi.runtime.onInstalled.addListener(async () => {
+    chromeApi.runtime.onInstalled.addListener(async (/** @type {{ reason?: string }} */ details) => {
       try {
         const state = await storage.getState();
         await chromeApi.storage.local.set({
@@ -123,6 +125,11 @@
           [storage.STORAGE_KEYS.SITES]: state.sites
         });
         await chromeApi.storage.local.remove(storage.STORAGE_KEYS.LEGACY_TAB_HUSH);
+        // People updating from 1.0 already chose their settings: skip the
+        // first-run preset picker for them.
+        if (details?.reason === "update") {
+          await storage.setOnboarded();
+        }
         await updateActiveTabBadge();
       } catch {
         // Ignore initialization errors.
@@ -158,6 +165,72 @@
         }
 
         return false;
+      }
+    );
+  }
+
+  /**
+   * The active tab in the last focused window.
+   * @returns {Promise<any>}
+   */
+  async function getActiveTab() {
+    const tabs = await chromeApi.tabs.query({ active: true, lastFocusedWindow: true });
+    return tabs?.[0] || null;
+  }
+
+  /**
+   * Show a short confirmation inside the page (top frame only).
+   * @param {number} tabId
+   * @param {string} text
+   */
+  function toastInTab(tabId, text) {
+    chromeApi.tabs.sendMessage(tabId, { type: "MUFFLE_TOAST", text }, { frameId: 0 }).catch(() => {});
+  }
+
+  /**
+   * Keyboard shortcut: turn Muffle on or off for the current site.
+   * If Muffle is off everywhere, the shortcut turns it back on.
+   * @param {any} tab
+   * @returns {Promise<void>}
+   */
+  async function toggleSite(tab) {
+    if (!tab || typeof tab.id !== "number" || !isSupportedUrl(tab.url)) return;
+    const host = extractHostname(tab.url);
+    const state = await storage.getState();
+
+    if (!state.global.enabled) {
+      await storage.setGlobalProfile({ enabled: true });
+      if (host && state.sites[host] === "off") await storage.removeSiteOverride(host);
+      toastInTab(tab.id, "Muffle is on.");
+    } else if (!host) {
+      return;
+    } else if (state.sites[host] === "off") {
+      await storage.removeSiteOverride(host);
+      toastInTab(tab.id, `Muffle is on for ${host}.`);
+    } else {
+      await storage.setSiteOverride(host, "off");
+      toastInTab(tab.id, `Muffle is off for ${host}.`);
+    }
+    await updateBadgeForTab(tab.id, tab.url);
+  }
+
+  if (chromeApi?.commands?.onCommand) {
+    chromeApi.commands.onCommand.addListener(
+      /**
+       * @param {string} command
+       * @param {any} [tab]
+       */
+      async (command, tab) => {
+        try {
+          const target = tab && typeof tab.id === "number" ? tab : await getActiveTab();
+          if (command === "toggle-site") {
+            await toggleSite(target);
+          } else if (command === "hide-element" && target && isSupportedUrl(target.url)) {
+            await chromeApi.tabs.sendMessage(target.id, { type: "MUFFLE_START_PICKER" }, { frameId: 0 });
+          }
+        } catch {
+          // The page may not have Muffle's content script (e.g. a store page).
+        }
       }
     );
   }

@@ -10,13 +10,40 @@ A lightweight, zero-bloat Chrome extension (Manifest V3) that acts like noise-ca
 - **Fast & Reversible:** Every rule is non-destructive. One click cleanly restores the page.
 - **Minimal UX:** A calm, tiny popup that respects your attention.
 
-## v1 Capabilities
+## Capabilities
 
-1. **Freeze Motion:** Stop CSS animations/transitions, pause script-driven animations, SVG animations and marquees, freeze animated GIFs on a static frame, and pause videos that start without you clicking play.
-2. **Soften Contrast & Saturation:** Adjustable saturation reduction and a gentle warm/dimming filter without breaking page layouts.
-3. **Calm Loud Typography:** Optional toggle to normalize ALL-CAPS headings into sentence case and suppress blinking/pulsing badges.
-4. **Clear Sticky Clutter:** Suppress fixed/sticky floating bars, chat bubbles, and overlay nags.
-5. **Per-Site Profiles:** Per-domain overrides in `chrome.storage.local`.
+**Comfort profiles.** Pick what makes browsing hard and Muffle sets itself up. The first time you open Muffle it asks you to pick one:
+
+| Profile | For | What it turns on |
+|---|---|---|
+| Muffle everything | Autistic and low-stim browsing | Motion, sound, colour, typography, clutter, ads |
+| Light sensitive | Migraine and photophobia | Dimmer, warmer colour, quiet images, plus motion and clutter |
+| Motion sensitive | Vestibular disorders, motion sickness | Motion, sound, clutter and ads; colours left alone |
+| Focus | ADHD and distraction | Motion, sound, clutter, ads, calm typography, easier reading |
+
+Everything can be fine-tuned, globally or per site.
+
+1. **Freeze Motion.** Stops CSS animations and transitions, scroll-driven animations, fixed-background parallax and page transitions. Also stops script-driven animations, SVG animation and marquees, freezes animated GIFs, and pauses video that starts without a click. Muffle also catches motion that scripts drive:
+   - **JS parallax and tickers:** elements whose transform keeps changing while you scroll or sit still get pinned where they started. Clicking (e.g. a carousel arrow) still moves them.
+   - **Carousels:** common libraries (Swiper, Slick, Splide, Glide, Flickity, Bootstrap, Owl, Keen, Embla) are asked to pause the way their own "pause on hover" works.
+   - **Canvas, WebGL, Lottie, GSAP loops:** animation frames run only while you're scrolling, clicking or typing, plus a short grace period. Lottie players are paused outright.
+2. **Quiet Surprise Sounds.** Audio that starts without a click is paused and video is muted. This includes `new Audio()` and Web Audio. Anything you started yourself is left alone, so playlists keep going.
+3. **Soften Colour and Quiet Images.** Adjustable saturation, brightness and warmth. Large images can be dimmed until you point at them.
+4. **Calm Typography and Easier Reading.** Turns ALL-CAPS headings into sentence case and quiets blinking badges. Optionally switches body text to a plain system font with roomier spacing; code and editors are left alone.
+5. **Clear Clutter.** Hides sticky bars, chat bubbles, cookie and promo banners, push-notification "soft asks", floating mini video players, and pop-ups that open without a click (page scrolling is unlocked again). Unprompted browser notification-permission prompts are declined quietly.
+6. **Quiet Ads.** Ads are faded and greyed in place rather than removed, so layouts never jump.
+7. **Hide Something.** Point at any part of a page and click to hide it on that site from now on. Use ↑/↓ to grow or shrink the selection; Undo is one click. Restore everything from the popup.
+8. **Calmed-on-this-page tally.** The popup shows how many things Muffle quieted on the current page, and what kind.
+9. **Per-Site Profiles.** Global, Custom or Off per site, stored in `chrome.storage.local`.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Turn Muffle on or off for the current site |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Hide something on this page |
+
+Change them at `chrome://extensions/shortcuts` (Chrome, Edge) or in Firefox via **Add-ons → ⚙ → Manage Extension Shortcuts**.
 
 ## Permissions & Privacy Verification
 
@@ -27,12 +54,25 @@ Muffle requests only two permissions in [`manifest.json`](manifest.json):
 
 Extension pages are locked down with `connect-src 'none'` in `content_security_policy` so no network requests can ever be made. Content scripts match `<all_urls>` at `document_start` solely to apply local CSS/DOM calming before pages paint; users who prefer manual-only activation can set **Site access → On click** in Chrome's extension details.
 
+Muffle also runs a small script in the page's own JavaScript world (`src/content/main-world.js`), because animation loops, `new Audio()` and notification prompts can't be reached from an isolated content script. That script has no access to extension APIs and sends nothing anywhere. It only reads Muffle's on/off attributes on `<html>` and reports a tally back with a DOM event.
+
 ## Local Development (Zero Build Step)
 
+One `manifest.json` works in Chrome, Edge and Firefox.
+
+**Chrome or Edge (121+)**
 1. Clone this repository.
-2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
+2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 3. Click **Load unpacked** and select the `muffle` repository root.
-4. (Optional) Run `node --test` for unit tests and `npx --yes -p typescript@5 tsc --noEmit` to type-check the JSDoc annotations.
+
+**Firefox (128+)**
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and pick `manifest.json`.
+3. In **Add-ons → Muffle → Permissions**, allow access to all websites (Firefox asks for host access separately in Manifest V3).
+
+Firefox uses `background.scripts` and Chrome uses `background.service_worker`; each browser ignores the other key. Chrome may list `browser_specific_settings` as an unrecognised key, which is harmless.
+
+**Checks:** run `node --test` for unit tests and `npx --yes -p typescript@5 tsc --noEmit` to type-check the JSDoc annotations.
 
 ## License
 

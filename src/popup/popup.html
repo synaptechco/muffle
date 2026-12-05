@@ -7,6 +7,17 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <!-- Icon set: 24px grid, 1.5px stroke, currentColor. -->
+  <svg class="sprite" width="0" height="0" aria-hidden="true">
+    <symbol id="i-calm" viewBox="0 0 24 24"><path d="M2.5 12c1.7-4.4 3.5-4.4 5.2 0s3.2 3.1 4.8 0 3-1.9 4.5 0 2.6.9 4.5 0"/></symbol>
+    <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.75"/><path d="M12 3v1.75M12 19.25V21M3 12h1.75M19.25 12H21M5.64 5.64l1.24 1.24M17.12 17.12l1.24 1.24M5.64 18.36l1.24-1.24M17.12 6.88l1.24-1.24"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.25"/><path d="M10 9.25v5.5M14 9.25v5.5"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="3.25"/></symbol>
+    <symbol id="i-hide" viewBox="0 0 24 24"><path d="M3.5 12s3-5.75 8.5-5.75S20.5 12 20.5 12s-3 5.75-8.5 5.75S3.5 12 3.5 12Z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.5 4.5l15 15"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.75h3.75"/></symbol>
+  </svg>
+
   <main class="popup">
     <header class="header">
       <img class="app-icon" src="../../icons/icon.svg" alt="" width="36" height="36">
@@ -14,126 +25,201 @@
         <h1 class="wordmark">muffle</h1>
         <p class="tagline">Sensory-friendly browsing</p>
       </div>
-      <span id="status-pill" class="pill pill-on" aria-live="polite">
-        <svg class="pill-wave" viewBox="10 30 82 40" width="14" height="8" aria-hidden="true">
-          <path class="wave-path" d="M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9"/>
-        </svg>
-        <span class="pill-label">On</span>
-      </span>
+      <input id="ctrl-enabled" class="switch switch-master" type="checkbox" role="switch" aria-label="Enable Muffle">
     </header>
 
-    <section id="site-card" class="group" aria-labelledby="site-label">
-      <div class="group-header">
-        <span id="site-label">This site</span>
-        <span id="site-hostname" class="hostname">—</span>
+    <!-- First run: pick what makes browsing hard. -->
+    <section id="welcome" class="view welcome" aria-labelledby="welcome-title" hidden>
+      <div class="welcome-head">
+        <h2 id="welcome-title" class="welcome-title">What makes browsing hard for you?</h2>
+        <p class="welcome-sub">Pick one to start. You can change it any time.</p>
       </div>
-      <div class="card">
-        <div id="site-mode-group" class="segmented" role="group" aria-label="Site mode">
-          <span class="seg-thumb" aria-hidden="true"></span>
-          <button type="button" class="seg-btn" data-mode="global">Global</button>
-          <button type="button" class="seg-btn" data-mode="custom">Custom</button>
-          <button type="button" class="seg-btn" data-mode="off">Off</button>
-        </div>
-      </div>
+      <div id="welcome-list" class="welcome-list" role="list"></div>
+      <button id="btn-skip-welcome" type="button" class="text-btn">Skip for now</button>
     </section>
 
-    <section class="group" aria-labelledby="scope-hint">
-      <div class="group-header">
-        <span id="scope-hint">Editing global defaults</span>
-      </div>
-      <div id="controls-card" class="card list controls-card">
-        <label class="row">
-          <span class="row-icon" aria-hidden="true">
-            <svg viewBox="10 28 82 44" width="16" height="9"><path class="wave-path" d="M14.5 55.8 C14.5 39.84 16.39 35.9 21 35.9 C31.04 35.9 24.37 64.9 34.4 64.9 C43.24 64.9 38.72 43.4 47.8 43.4 C57.11 43.4 52.94 61.4 61.2 61.4 C67.39 61.4 67.73 48.4 74.6 48.4 C80.79 48.4 79.64 54.9 85.1 54.9 L87 54.9"/></svg>
-          </span>
-          <span class="row-text">
-            <span class="row-title">Enable Muffle</span>
-          </span>
-          <input id="ctrl-enabled" class="switch" type="checkbox" role="switch">
-        </label>
+    <div id="main-view" class="view" hidden>
+      <section id="site-card" class="group" aria-labelledby="site-label">
+        <div class="group-header">
+          <span id="site-label">This site</span>
+          <span id="site-hostname" class="hostname">—</span>
+        </div>
+        <div class="card list site-list">
+          <div class="seg-wrap">
+            <div id="site-mode-group" class="segmented" role="group" aria-label="Site mode">
+              <span class="seg-thumb" aria-hidden="true"></span>
+              <button type="button" class="seg-btn" data-mode="global">Global</button>
+              <button type="button" class="seg-btn" data-mode="custom">Custom</button>
+              <button type="button" class="seg-btn" data-mode="off">Off</button>
+            </div>
+          </div>
 
-        <label class="row">
-          <span class="row-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 6.5v11M15 6.5v11"/></svg>
-          </span>
-          <span class="row-text">
-            <span class="row-title">Freeze motion</span>
-            <span class="row-sub">Animations, GIFs and autoplay video</span>
-          </span>
-          <input id="ctrl-motion" class="switch" type="checkbox" role="switch">
-        </label>
-
-        <div class="row-group">
-          <label class="row">
-            <span class="row-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="7.25"/><path class="fill" d="M12 4.75a7.25 7.25 0 0 1 0 14.5Z"/></svg>
-            </span>
+          <div id="tally" class="row row-static tally" aria-live="polite">
+            <svg class="row-icon" aria-hidden="true"><use href="#i-calm"/></svg>
             <span class="row-text">
-              <span class="row-title">Soften visuals</span>
-              <span class="row-sub">Gentler colour and brightness</span>
+              <span id="tally-title" class="row-title">Looking at this page…</span>
+              <span id="tally-sub" class="row-sub"></span>
             </span>
-            <input id="ctrl-visuals" class="switch" type="checkbox" role="switch">
-          </label>
+          </div>
 
-          <div id="visual-sliders" class="sliders">
-            <label class="slider-row">
-              <span class="slider-head">
-                <span>Saturation</span>
-                <output id="val-saturation">70%</output>
+          <div class="row-pair">
+            <button id="btn-pick" type="button" class="row row-button">
+              <svg class="row-icon" aria-hidden="true"><use href="#i-hide"/></svg>
+              <span class="row-text">
+                <span class="row-title">Hide something on this page</span>
+                <span id="hidden-sub" class="row-sub">Point and click. Remembered here.</span>
               </span>
-              <input id="ctrl-saturation" class="range" type="range" min="0" max="100" step="1">
-            </label>
-
-            <label class="slider-row">
-              <span class="slider-head">
-                <span>Brightness</span>
-                <output id="val-brightness">94%</output>
-              </span>
-              <input id="ctrl-brightness" class="range" type="range" min="50" max="110" step="1">
-            </label>
-
-            <label class="slider-row">
-              <span class="slider-head">
-                <span>Warmth</span>
-                <output id="val-warmth">15%</output>
-              </span>
-              <input id="ctrl-warmth" class="range" type="range" min="0" max="100" step="1">
-            </label>
+              <kbd id="kbd-pick" class="kbd" hidden></kbd>
+            </button>
+            <button id="btn-restore" type="button" class="text-btn restore-btn" hidden>Restore</button>
           </div>
         </div>
+      </section>
 
-        <label class="row">
-          <span class="row-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M3.5 17.5 7.75 6.5 12 17.5M5.1 13.5h5.3M20.5 17.5v-4a2.5 2.5 0 0 0-4.6-1.3M20.5 14.8c-3-.2-5 .5-5 1.6 0 .7.6 1.1 1.5 1.1 1.9 0 3.5-1.1 3.5-2.7"/></svg>
-          </span>
-          <span class="row-text">
-            <span class="row-title">Calm typography</span>
-            <span class="row-sub">Quiets all-caps text and blinking badges</span>
-          </span>
-          <input id="ctrl-typography" class="switch" type="checkbox" role="switch">
-        </label>
+      <section class="group" aria-labelledby="comfort-label">
+        <div class="group-header">
+          <span id="comfort-label">Comfort</span>
+          <span id="scope-hint" class="scope-hint">Everywhere</span>
+        </div>
+        <div id="preset-grid" class="preset-grid" role="radiogroup" aria-labelledby="comfort-label"></div>
+        <p id="tuned-note" class="tuned-note" hidden>Tuned to you. Pick a profile to start over.</p>
+      </section>
 
-        <label class="row">
-          <span class="row-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4.5 7h15M4.5 12h10M4.5 17h5"/></svg>
-          </span>
-          <span class="row-text">
-            <span class="row-title">Clear clutter</span>
-            <span class="row-sub">Sticky bars, chat bubbles and nags</span>
-          </span>
-          <input id="ctrl-clutter" class="switch" type="checkbox" role="switch">
-        </label>
-      </div>
-    </section>
+      <section class="group">
+        <button id="btn-finetune" type="button" class="disclosure" aria-expanded="false" aria-controls="finetune">
+          <svg class="disclosure-icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+          <span>Fine-tune</span>
+        </button>
+        <div id="finetune" class="collapsible">
+          <div class="collapsible-inner">
+            <div id="controls-card" class="controls">
+              <p class="sub-header">Motion &amp; sound</p>
+              <div class="card list">
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Freeze motion</span>
+                    <span class="row-sub">Animation, GIFs, autoplay video, parallax and carousels</span>
+                  </span>
+                  <input id="ctrl-freezeMotion" class="switch" type="checkbox" role="switch">
+                </label>
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Quiet surprise sounds</span>
+                    <span class="row-sub">Sound that starts without you clicking</span>
+                  </span>
+                  <input id="ctrl-silenceAudio" class="switch" type="checkbox" role="switch">
+                </label>
+              </div>
+
+              <p class="sub-header">Look</p>
+              <div class="card list">
+                <div class="row-group">
+                  <label class="row">
+                    <span class="row-text">
+                      <span class="row-title">Soften colour</span>
+                      <span class="row-sub">Gentler saturation and brightness</span>
+                    </span>
+                    <input id="ctrl-visuals" class="switch" type="checkbox" role="switch">
+                  </label>
+
+                  <div id="visual-sliders" class="sliders">
+                    <label class="slider-row">
+                      <span class="slider-head">
+                        <span>Saturation</span>
+                        <output id="val-saturation">70%</output>
+                      </span>
+                      <input id="ctrl-saturation" class="range" type="range" min="0" max="100" step="1">
+                    </label>
+                    <label class="slider-row">
+                      <span class="slider-head">
+                        <span>Brightness</span>
+                        <output id="val-brightness">94%</output>
+                      </span>
+                      <input id="ctrl-brightness" class="range" type="range" min="50" max="110" step="1">
+                    </label>
+                    <label class="slider-row">
+                      <span class="slider-head">
+                        <span>Warmth</span>
+                        <output id="val-warmth">15%</output>
+                      </span>
+                      <input id="ctrl-warmth" class="range" type="range" min="0" max="100" step="1">
+                    </label>
+                  </div>
+                </div>
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Quiet images</span>
+                    <span class="row-sub">Dim large pictures until you point at them</span>
+                  </span>
+                  <input id="ctrl-quietImages" class="switch" type="checkbox" role="switch">
+                </label>
+              </div>
+
+              <p class="sub-header">Reading</p>
+              <div class="card list">
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Calm typography</span>
+                    <span class="row-sub">Quiets all-caps text and blinking badges</span>
+                  </span>
+                  <input id="ctrl-calmTypography" class="switch" type="checkbox" role="switch">
+                </label>
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Easier reading</span>
+                    <span class="row-sub">Plain font with roomier spacing</span>
+                  </span>
+                  <input id="ctrl-easyReading" class="switch" type="checkbox" role="switch">
+                </label>
+              </div>
+
+              <p class="sub-header">Clutter</p>
+              <div class="card list">
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Clear clutter</span>
+                    <span class="row-sub">Pop-ups, sticky bars, chat bubbles, floating video and notification prompts</span>
+                  </span>
+                  <input id="ctrl-clearClutter" class="switch" type="checkbox" role="switch">
+                </label>
+                <label class="row">
+                  <span class="row-text">
+                    <span class="row-title">Quiet ads</span>
+                    <span class="row-sub">Fade ads so they stop pulling at you</span>
+                  </span>
+                  <input id="ctrl-quietAds" class="switch" type="checkbox" role="switch">
+                </label>
+              </div>
+
+              <div class="reset-area">
+                <button id="btn-reset" type="button" class="text-btn text-btn-danger">
+                  <svg class="btn-icon" width="14" height="14" aria-hidden="true"><use href="#i-reset"/></svg>
+                  <span id="btn-reset-label">Reset to defaults</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <footer class="footer">
-      <div class="footer-actions">
-        <button id="btn-reset" type="button" class="text-btn text-btn-danger">Reset</button>
-      </div>
-      <p id="feedback" class="feedback" aria-live="polite"></p>
+      <p id="shortcut-hint" class="shortcut-hint" hidden></p>
       <p class="privacy">Runs entirely on this device. Nothing leaves your browser.</p>
+      <p class="credit">A product of <a href="https://synaptechco.com" target="_blank" rel="noopener noreferrer">Synaptech LLC</a></p>
+      <p id="feedback" class="feedback" aria-live="polite"></p>
     </footer>
   </main>
+
+  <template id="tpl-preset">
+    <button type="button" class="preset" role="radio" aria-checked="false">
+      <svg class="preset-icon" aria-hidden="true"><use/></svg>
+      <span class="preset-text">
+        <span class="preset-title"></span>
+        <span class="preset-sub"></span>
+      </span>
+    </button>
+  </template>
 
   <script src="../shared/defaults.js"></script>
   <script src="../shared/storage.js"></script>

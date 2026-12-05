@@ -2,7 +2,8 @@
  * Muffle document_start orchestrator.
  * Resolves the active profile for location.hostname as early as possible,
  * applies html[data-muffle-*] attributes to prevent flash-of-uncalm-content,
- * coordinates the 4 calming modules, and updates live on storage changes.
+ * coordinates the calming modules, and updates live on storage changes.
+ * Also hosts the element picker, in-page toasts and the "calmed" tally.
  */
 (() => {
   const chromeApi = /** @type {any} */ (globalThis).chrome;
@@ -16,9 +17,13 @@
   const ATTRIBUTES = Object.freeze({
     ENABLED: "data-muffle-enabled",
     MOTION: "data-muffle-motion",
+    AUDIO: "data-muffle-audio",
     VISUALS: "data-muffle-visuals",
+    IMAGES: "data-muffle-images",
     TYPOGRAPHY: "data-muffle-typography",
-    CLUTTER: "data-muffle-clutter"
+    READING: "data-muffle-reading",
+    CLUTTER: "data-muffle-clutter",
+    ADS: "data-muffle-ads"
   });
 
   const CSS_VARS = Object.freeze([
@@ -29,6 +34,11 @@
 
   /** @type {any} */
   let currentProfile = null;
+  /** Selectors the user hid on this site with the picker. */
+  /** @type {string[]} */
+  let hiddenSelectors = [];
+  /** Tally reported by the main-world guard (animation loops, sounds...). */
+  let mainStats = { loops: 0, lottie: 0, sounds: 0, prompts: 0 };
   let syncSeq = 0;
 
   /** @type {MutationObserver | null} */
@@ -60,7 +70,10 @@
     const g = /** @type {any} */ (globalThis);
     return [
       g.MuffleMotion,
+      g.MuffleDrift,
+      g.MuffleSound,
       g.MuffleVisual,
+      g.MuffleReading,
       g.MuffleTypography,
       g.MuffleClutter
     ].filter(Boolean);
@@ -76,7 +89,14 @@
       return;
     }
     const g = /** @type {any} */ (globalThis);
-    const scannable = [g.MuffleMotion, g.MuffleTypography, g.MuffleClutter].filter(
+    const scannable = [
+      g.MuffleMotion,
+      g.MuffleDrift,
+      g.MuffleSound,
+      g.MuffleReading,
+      g.MuffleTypography,
+      g.MuffleClutter
+    ].filter(
       (m) => m && typeof m.scan === "function" && m.isActive?.()
     );
     if (scannable.length === 0) {
@@ -123,7 +143,11 @@
         }
         for (const node of mutation.addedNodes) {
           if (node instanceof Element) {
-            if (node.id === "muffle-visual-overlay" || node.hasAttribute("data-muffle-gif-canvas")) {
+            if (
+              node.id === "muffle-visual-overlay" ||
+              node.hasAttribute("data-muffle-gif-canvas") ||
+              node.hasAttribute("data-muffle-ui")
+            ) {
               continue;
             }
             pendingRoots.add(node);
@@ -162,9 +186,13 @@
     } else {
       setAttrFlag(root, ATTRIBUTES.ENABLED, true);
       setAttrFlag(root, ATTRIBUTES.MOTION, Boolean(profile.freezeMotion));
+      setAttrFlag(root, ATTRIBUTES.AUDIO, Boolean(profile.silenceAudio));
       setAttrFlag(root, ATTRIBUTES.VISUALS, Boolean(profile.softenVisuals?.enabled));
+      setAttrFlag(root, ATTRIBUTES.IMAGES, Boolean(profile.quietImages));
       setAttrFlag(root, ATTRIBUTES.TYPOGRAPHY, Boolean(profile.calmTypography));
+      setAttrFlag(root, ATTRIBUTES.READING, Boolean(profile.easyReading));
       setAttrFlag(root, ATTRIBUTES.CLUTTER, Boolean(profile.clearClutter));
+      setAttrFlag(root, ATTRIBUTES.ADS, Boolean(profile.quietAds));
 
       if (profile.softenVisuals?.enabled) {
         root.style.setProperty("--muffle-saturation", `${profile.softenVisuals.saturation}%`);
@@ -184,6 +212,57 @@
     }
 
     updateSpaObserver(Boolean(profile?.enabled));
+    applyHiddenSelectors();
+  }
+
+  /**
+   * Apply (or lift) the user's hidden elements; only while Muffle is on here.
+   */
+  function applyHiddenSelectors() {
+    const picker = /** @type {any} */ (globalThis).MufflePicker;
+    if (!picker || !document.documentElement) return;
+    picker.applyHidden(currentProfile?.enabled ? hiddenSelectors : []);
+  }
+
+  /**
+   * Reload the hidden-selector list for this site from storage.
+   * @returns {Promise<void>}
+   */
+  async function syncHidden() {
+    try {
+      hiddenSelectors = await storage.getHiddenSelectors(globalThis.location?.hostname || "");
+      applyHiddenSelectors();
+    } catch {
+      // Ignore storage errors on restricted frames.
+    }
+  }
+
+  /**
+   * How many things Muffle has calmed on this page, by kind.
+   * @returns {{ motion: number, sound: number, clutter: number, ads: number, images: number, hidden: number }}
+   */
+  function getCounts() {
+    const g = /** @type {any} */ (globalThis);
+    /** @param {any} mod @param {string} [fn] */
+    const n = (mod, fn = "count") => (mod && typeof mod[fn] === "function" ? Number(mod[fn]()) || 0 : 0);
+    let hidden = 0;
+    if (currentProfile?.enabled) {
+      for (const sel of hiddenSelectors) {
+        try {
+          hidden += document.querySelectorAll(sel).length;
+        } catch {
+          // Ignore invalid selectors.
+        }
+      }
+    }
+    return {
+      motion: n(g.MuffleMotion) + n(g.MuffleDrift) + mainStats.loops + mainStats.lottie,
+      sound: n(g.MuffleSound) + mainStats.sounds,
+      clutter: n(g.MuffleClutter) + mainStats.prompts,
+      ads: n(g.MuffleClutter, "countAds"),
+      images: n(g.MuffleReading),
+      hidden
+    };
   }
 
   /**
@@ -227,6 +306,50 @@
 
   // Initial document_start resolution.
   syncProfile();
+  syncHidden();
+
+  // Tally from the main-world guard.
+  document.addEventListener("muffle:main-stats", (event) => {
+    try {
+      const detail = JSON.parse(String(/** @type {CustomEvent} */ (event).detail || "{}"));
+      mainStats = {
+        loops: Number(detail.loops) || 0,
+        lottie: Number(detail.lottie) || 0,
+        sounds: Number(detail.sounds) || 0,
+        prompts: Number(detail.prompts) || 0
+      };
+    } catch {
+      // Ignore malformed events.
+    }
+  });
+
+  // Element picker: remember what the user hides, and let them undo.
+  const picker = /** @type {any} */ (globalThis).MufflePicker;
+  if (picker?.isTopFrame) {
+    picker.setHandlers({
+      /** @param {string} selector */
+      pick: async (selector) => {
+        const host = globalThis.location?.hostname || "";
+        if (!host) return;
+        try {
+          await storage.addHiddenSelector(host, selector);
+          picker.toast("Hidden on this site.", { undoSelector: selector });
+        } catch {
+          picker.toast("Couldn't hide that here.");
+        }
+      },
+      /** @param {string} selector */
+      undo: async (selector) => {
+        const host = globalThis.location?.hostname || "";
+        try {
+          await storage.removeHiddenSelector(host, selector);
+          picker.toast("Restored.");
+        } catch {
+          // Ignore.
+        }
+      }
+    });
+  }
 
   // Live updates when global settings or site overrides change in storage.
   if (chromeApi?.storage?.onChanged) {
@@ -243,6 +366,9 @@
           changes[storage.STORAGE_KEYS.VERSION]
         ) {
           syncProfile();
+        }
+        if (changes[storage.STORAGE_KEYS.HIDDEN]) {
+          syncHidden();
         }
       }
     );
@@ -264,8 +390,21 @@
         if (message.type === "MUFFLE_GET_STATUS") {
           sendResponse({
             hostname: globalThis.location?.hostname || "",
-            profile: currentProfile
+            profile: currentProfile,
+            counts: getCounts()
           });
+          return false;
+        }
+
+        if (message.type === "MUFFLE_START_PICKER" && picker?.isTopFrame) {
+          picker.startPicker();
+          sendResponse({ ok: true });
+          return false;
+        }
+
+        if (message.type === "MUFFLE_TOAST" && picker?.isTopFrame && typeof message.text === "string") {
+          picker.toast(message.text);
+          sendResponse({ ok: true });
           return false;
         }
 
@@ -276,6 +415,7 @@
 
   /** @type {any} */ (globalThis).MuffleOrchestrator = {
     getCurrentProfile: () => currentProfile,
+    getCounts,
     syncProfile
   };
 })();

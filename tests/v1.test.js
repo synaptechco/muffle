@@ -118,27 +118,33 @@ require("../src/content/modules/typography.js");
 require("../src/content/modules/motion.js");
 require("../src/content/modules/clutter.js");
 
-test("manifest.json v1.0.0 references all existing content scripts and popup assets", () => {
+test("manifest.json references all existing content scripts and popup assets", () => {
   const rootDir = path.resolve(__dirname, "..");
   const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, "manifest.json"), "utf8"));
-  assert.equal(manifest.version, "1.0.0");
+  assert.equal(manifest.version, "1.1.0");
 
-  for (const scriptRel of manifest.content_scripts[0].js) {
-    assert.equal(fs.existsSync(path.join(rootDir, scriptRel)), true, `Missing ${scriptRel}`);
+  for (const entry of manifest.content_scripts) {
+    for (const rel of [...(entry.js || []), ...(entry.css || [])]) {
+      assert.equal(fs.existsSync(path.join(rootDir, rel)), true, `Missing ${rel}`);
+    }
   }
-  for (const cssRel of manifest.content_scripts[0].css) {
-    assert.equal(fs.existsSync(path.join(rootDir, cssRel)), true, `Missing ${cssRel}`);
+  for (const rel of manifest.background.scripts) {
+    assert.equal(fs.existsSync(path.join(rootDir, rel)), true, `Missing ${rel}`);
   }
+  // The main-world guard must run in the page's world to reach rAF and audio.
+  assert.ok(manifest.content_scripts.some((c) => c.world === "MAIN" && c.js.includes("src/content/main-world.js")));
+  assert.ok(manifest.commands["toggle-site"]);
+  assert.ok(manifest.commands["hide-element"]);
   assert.equal(fs.existsSync(path.join(rootDir, manifest.action.default_popup)), true);
   assert.equal(fs.existsSync(path.join(rootDir, manifest.background.service_worker)), true);
 });
 
 test("MuffleVisual: creates and cleanly removes #muffle-visual-overlay", () => {
   const MuffleVisual = globalThis.MuffleVisual;
-  MuffleVisual.update(MuffleDefaults.PRESETS.default);
+  MuffleVisual.update(MuffleDefaults.DEFAULT_PROFILE);
   assert.ok(globalThis.document.getElementById(MuffleVisual.OVERLAY_ID));
 
-  MuffleVisual.update({ ...MuffleDefaults.PRESETS.default, enabled: false });
+  MuffleVisual.update({ ...MuffleDefaults.DEFAULT_PROFILE, enabled: false });
   assert.equal(globalThis.document.getElementById(MuffleVisual.OVERLAY_ID), null);
 });
 
@@ -156,10 +162,10 @@ test("MuffleTypography: detects ALL-CAPS, converts to sentence case, and reverts
   heading._textNodes = [textNode];
   bodyEl.querySelectorAll = (sel) => (sel.includes("h1") ? [heading] : []);
 
-  MuffleTypography.update(MuffleDefaults.PRESETS.default);
+  MuffleTypography.update(MuffleDefaults.DEFAULT_PROFILE);
   assert.equal(textNode.nodeValue, "Urgent flashing alert");
 
-  MuffleTypography.update({ ...MuffleDefaults.PRESETS.default, calmTypography: false });
+  MuffleTypography.update({ ...MuffleDefaults.DEFAULT_PROFILE, calmTypography: false });
   assert.equal(textNode.nodeValue, "URGENT FLASHING ALERT");
   bodyEl.querySelectorAll = () => [];
 });
@@ -173,13 +179,13 @@ test("MuffleMotion: blocks video autoplay, pauses playing video, and restores on
 
   bodyEl.querySelectorAll = (sel) => (sel === "video" ? [video] : []);
 
-  MuffleMotion.update(MuffleDefaults.PRESETS.default);
+  MuffleMotion.update(MuffleDefaults.DEFAULT_PROFILE);
   assert.equal(video.autoplay, false);
   assert.equal(video.hasAttribute("autoplay"), false);
   assert.equal(video.paused, true);
   assert.equal(video.pauseCalls, 1);
 
-  MuffleMotion.update({ ...MuffleDefaults.PRESETS.default, freezeMotion: false });
+  MuffleMotion.update({ ...MuffleDefaults.DEFAULT_PROFILE, freezeMotion: false });
   assert.equal(video.autoplay, true);
   assert.equal(video.hasAttribute("autoplay"), true);
   bodyEl.querySelectorAll = () => [];
@@ -206,7 +212,7 @@ test("MuffleMotion: pauses script-started video without a gesture, allows user p
   userVideo.paused = false;
   bodyEl.querySelectorAll = (sel) => (sel === "video" ? [bgVideo, userVideo] : []);
 
-  MuffleMotion.update(MuffleDefaults.PRESETS.default);
+  MuffleMotion.update(MuffleDefaults.DEFAULT_PROFILE);
   assert.equal(bgVideo.paused, true);
   assert.equal(userVideo.paused, false);
   assert.equal(typeof listeners.get("play"), "function");
@@ -224,7 +230,7 @@ test("MuffleMotion: pauses script-started video without a gesture, allows user p
   listeners.get("play")({ target: clicked });
   assert.equal(clicked.paused, false);
 
-  MuffleMotion.update({ ...MuffleDefaults.PRESETS.default, freezeMotion: false });
+  MuffleMotion.update({ ...MuffleDefaults.DEFAULT_PROFILE, freezeMotion: false });
   assert.equal(listeners.has("play"), false);
   bodyEl.querySelectorAll = () => [];
   delete document.addEventListener;
@@ -249,11 +255,11 @@ test("MuffleClutter: suppresses fixed cookie/chat widgets conservatively and rev
 
   bodyEl.querySelectorAll = () => [cookieBanner, mainNav];
 
-  MuffleClutter.update(MuffleDefaults.PRESETS.default);
+  MuffleClutter.update(MuffleDefaults.DEFAULT_PROFILE);
   assert.equal(cookieBanner.getAttribute("data-muffle-hidden"), "true");
   assert.equal(mainNav.hasAttribute("data-muffle-hidden"), false);
 
-  MuffleClutter.update({ ...MuffleDefaults.PRESETS.default, clearClutter: false });
+  MuffleClutter.update({ ...MuffleDefaults.DEFAULT_PROFILE, clearClutter: false });
   assert.equal(cookieBanner.hasAttribute("data-muffle-hidden"), false);
   bodyEl.querySelectorAll = () => [];
 });

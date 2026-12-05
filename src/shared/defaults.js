@@ -16,43 +16,109 @@
    * Complete Muffle calming profile.
    * @typedef {Object} MuffleProfile
    * @property {boolean} enabled
-   * @property {boolean} freezeMotion
+   * @property {boolean} freezeMotion - CSS/JS animation, GIFs, autoplay video, parallax, carousels
+   * @property {boolean} silenceAudio - Sound that starts without a click
    * @property {SoftenVisualsConfig} softenVisuals
-   * @property {boolean} calmTypography
-   * @property {boolean} clearClutter
+   * @property {boolean} quietImages - Dim large images until hovered
+   * @property {boolean} calmTypography - ALL-CAPS headings and blinking badges
+   * @property {boolean} easyReading - Plain font with roomier spacing
+   * @property {boolean} clearClutter - Sticky bars, chat bubbles, pop-ups, prompts
+   * @property {boolean} quietAds - Fade and desaturate ads
    */
 
   /**
    * Per-hostname override: either "off" to bypass Muffle or a partial profile.
-   * @typedef {"off" | {
-   *   enabled?: boolean,
-   *   freezeMotion?: boolean,
-   *   softenVisuals?: Partial<SoftenVisualsConfig>,
-   *   calmTypography?: boolean,
-   *   clearClutter?: boolean
+   * @typedef {"off" | Partial<Omit<MuffleProfile, "softenVisuals">> & {
+   *   softenVisuals?: Partial<SoftenVisualsConfig>
    * }} SiteOverride
    */
 
   const VERSION = 1;
 
-  /** @type {Readonly<MuffleProfile>} */
-  const DEFAULT_PROFILE = Object.freeze({
-    enabled: true,
-    freezeMotion: true,
-    softenVisuals: Object.freeze({
+  /** Boolean feature keys, in display order. `enabled` is the master switch. */
+  const FEATURE_KEYS = Object.freeze([
+    "freezeMotion",
+    "silenceAudio",
+    "quietImages",
+    "calmTypography",
+    "easyReading",
+    "clearClutter",
+    "quietAds"
+  ]);
+
+  /** Every boolean key a profile or site override may carry. */
+  const BOOLEAN_KEYS = Object.freeze(["enabled", ...FEATURE_KEYS]);
+
+  /**
+   * Build a frozen profile.
+   * @param {Omit<MuffleProfile, "enabled" | "softenVisuals"> & { softenVisuals: SoftenVisualsConfig }} spec
+   * @returns {Readonly<MuffleProfile>}
+   */
+  function makeProfile(spec) {
+    return Object.freeze({
       enabled: true,
-      saturation: 70,
-      brightness: 94,
-      warmth: 15
+      ...spec,
+      softenVisuals: Object.freeze({ ...spec.softenVisuals })
+    });
+  }
+
+  /**
+   * Comfort presets, one per audience the research identified.
+   * `calm` doubles as the factory default.
+   */
+  const PRESETS = Object.freeze({
+    calm: makeProfile({
+      freezeMotion: true,
+      silenceAudio: true,
+      softenVisuals: { enabled: true, saturation: 70, brightness: 94, warmth: 15 },
+      quietImages: false,
+      calmTypography: true,
+      easyReading: false,
+      clearClutter: true,
+      quietAds: true
     }),
-    calmTypography: true,
-    clearClutter: true
+    light: makeProfile({
+      freezeMotion: true,
+      silenceAudio: true,
+      softenVisuals: { enabled: true, saturation: 55, brightness: 82, warmth: 35 },
+      quietImages: true,
+      calmTypography: true,
+      easyReading: false,
+      clearClutter: true,
+      quietAds: true
+    }),
+    motion: makeProfile({
+      freezeMotion: true,
+      silenceAudio: true,
+      softenVisuals: { enabled: false, saturation: 100, brightness: 100, warmth: 0 },
+      quietImages: false,
+      calmTypography: false,
+      easyReading: false,
+      clearClutter: true,
+      quietAds: true
+    }),
+    focus: makeProfile({
+      freezeMotion: true,
+      silenceAudio: true,
+      softenVisuals: { enabled: false, saturation: 100, brightness: 100, warmth: 0 },
+      quietImages: false,
+      calmTypography: true,
+      easyReading: true,
+      clearClutter: true,
+      quietAds: true
+    })
   });
 
-  /** @type {Readonly<{ default: Readonly<MuffleProfile> }>} */
-  const PRESETS = Object.freeze({
-    default: DEFAULT_PROFILE
-  });
+  /** Display metadata for presets, in display order. */
+  const PRESET_INFO = Object.freeze([
+    Object.freeze({ id: "calm", title: "Muffle everything", sub: "Quiets motion, colour, sound and clutter" }),
+    Object.freeze({ id: "light", title: "Light sensitive", sub: "Dimmer, warmer, softer images" }),
+    Object.freeze({ id: "motion", title: "Motion sensitive", sub: "Stops parallax, carousels and animation" }),
+    Object.freeze({ id: "focus", title: "Focus", sub: "Fewer distractions, easier reading" })
+  ]);
+
+  /** @type {Readonly<MuffleProfile>} */
+  const DEFAULT_PROFILE = PRESETS.calm;
 
   /**
    * Clamp a numeric value to [min, max], returning fallback if non-finite.
@@ -75,18 +141,18 @@
    * @returns {MuffleProfile}
    */
   function cloneProfile(profile) {
-    return {
-      enabled: Boolean(profile.enabled),
-      freezeMotion: Boolean(profile.freezeMotion),
-      softenVisuals: {
-        enabled: Boolean(profile.softenVisuals.enabled),
-        saturation: profile.softenVisuals.saturation,
-        brightness: profile.softenVisuals.brightness,
-        warmth: profile.softenVisuals.warmth
-      },
-      calmTypography: Boolean(profile.calmTypography),
-      clearClutter: Boolean(profile.clearClutter)
+    /** @type {any} */
+    const out = {};
+    for (const key of BOOLEAN_KEYS) {
+      out[key] = Boolean(/** @type {any} */ (profile)[key]);
+    }
+    out.softenVisuals = {
+      enabled: Boolean(profile.softenVisuals.enabled),
+      saturation: profile.softenVisuals.saturation,
+      brightness: profile.softenVisuals.brightness,
+      warmth: profile.softenVisuals.warmth
     };
+    return out;
   }
 
   /**
@@ -106,41 +172,19 @@
         ? /** @type {Record<string, unknown>} */ (obj.softenVisuals)
         : {};
 
-    return {
-      enabled: typeof obj.enabled === "boolean" ? obj.enabled : base.enabled,
-      freezeMotion:
-        typeof obj.freezeMotion === "boolean" ? obj.freezeMotion : base.freezeMotion,
-      softenVisuals: {
-        enabled:
-          typeof visuals.enabled === "boolean"
-            ? visuals.enabled
-            : base.softenVisuals.enabled,
-        saturation: clampNumber(
-          visuals.saturation,
-          0,
-          100,
-          base.softenVisuals.saturation
-        ),
-        brightness: clampNumber(
-          visuals.brightness,
-          50,
-          110,
-          base.softenVisuals.brightness
-        ),
-        warmth: clampNumber(
-          visuals.warmth,
-          0,
-          100,
-          base.softenVisuals.warmth
-        )
-      },
-      calmTypography:
-        typeof obj.calmTypography === "boolean"
-          ? obj.calmTypography
-          : base.calmTypography,
-      clearClutter:
-        typeof obj.clearClutter === "boolean" ? obj.clearClutter : base.clearClutter
+    /** @type {any} */
+    const out = {};
+    for (const key of BOOLEAN_KEYS) {
+      out[key] = typeof obj[key] === "boolean" ? obj[key] : /** @type {any} */ (base)[key];
+    }
+    out.softenVisuals = {
+      enabled:
+        typeof visuals.enabled === "boolean" ? visuals.enabled : base.softenVisuals.enabled,
+      saturation: clampNumber(visuals.saturation, 0, 100, base.softenVisuals.saturation),
+      brightness: clampNumber(visuals.brightness, 50, 110, base.softenVisuals.brightness),
+      warmth: clampNumber(visuals.warmth, 0, 100, base.softenVisuals.warmth)
     };
+    return out;
   }
 
   /**
@@ -159,16 +203,69 @@
       };
     }
 
-    return siteOverride ? normalizeProfile(siteOverride, base) : base;
+    if (!siteOverride) {
+      return base;
+    }
+
+    // The global switch is the master: custom site rules can't turn Muffle
+    // back on when it's off everywhere.
+    const site = normalizeProfile(siteOverride, base);
+    return { ...site, enabled: base.enabled && site.enabled };
+  }
+
+  /**
+   * Return the id of the preset a profile matches exactly, or null if tuned.
+   * The master `enabled` flag is ignored; slider values only count when
+   * softening is on.
+   * @param {unknown} profile
+   * @returns {string | null}
+   */
+  function matchPreset(profile) {
+    const p = normalizeProfile(profile);
+    for (const info of PRESET_INFO) {
+      const preset = /** @type {any} */ (PRESETS)[info.id];
+      const featuresMatch = FEATURE_KEYS.every(
+        (key) => /** @type {any} */ (p)[key] === preset[key]
+      );
+      if (!featuresMatch) continue;
+      if (p.softenVisuals.enabled !== preset.softenVisuals.enabled) continue;
+      if (
+        preset.softenVisuals.enabled &&
+        (p.softenVisuals.saturation !== preset.softenVisuals.saturation ||
+          p.softenVisuals.brightness !== preset.softenVisuals.brightness ||
+          p.softenVisuals.warmth !== preset.softenVisuals.warmth)
+      ) {
+        continue;
+      }
+      return info.id;
+    }
+    return null;
+  }
+
+  /**
+   * A patch that applies a preset's features while keeping `enabled` as-is.
+   * @param {string} id
+   * @returns {Record<string, unknown> | null}
+   */
+  function presetPatch(id) {
+    const preset = /** @type {any} */ (PRESETS)[id];
+    if (!preset) return null;
+    const { enabled: _enabled, ...rest } = cloneProfile(preset);
+    return rest;
   }
 
   /** @type {any} */ (globalThis).MuffleDefaults = {
     VERSION,
+    FEATURE_KEYS,
+    BOOLEAN_KEYS,
     PRESETS,
+    PRESET_INFO,
     DEFAULT_PROFILE,
     clampNumber,
     cloneProfile,
     normalizeProfile,
-    resolveProfile
+    resolveProfile,
+    matchPreset,
+    presetPatch
   };
 })();

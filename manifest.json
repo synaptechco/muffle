@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Muffle",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Muffle. Sensory-friendly browsing by Synaptech. Local-only noise-canceling headphones for the web.",
   "permissions": [
     "storage",
@@ -11,7 +11,12 @@
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none';"
   },
   "background": {
-    "service_worker": "src/background/service-worker.js"
+    "service_worker": "src/background/service-worker.js",
+    "scripts": [
+      "src/shared/defaults.js",
+      "src/shared/storage.js",
+      "src/background/service-worker.js"
+    ]
   },
   "action": {
     "default_popup": "src/popup/popup.html",
@@ -29,21 +34,63 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
+  "commands": {
+    "toggle-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Turn Muffle on or off for this site"
+    },
+    "hide-element": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      },
+      "description": "Hide something on this page"
+    }
+  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
+      "matches": [
+        "<all_urls>"
+      ],
       "js": [
         "src/shared/defaults.js",
         "src/shared/storage.js",
         "src/content/modules/motion.js",
+        "src/content/modules/drift.js",
+        "src/content/modules/sound.js",
         "src/content/modules/visual.js",
+        "src/content/modules/reading.js",
         "src/content/modules/typography.js",
         "src/content/modules/clutter.js",
+        "src/content/modules/picker.js",
         "src/content/main.js"
       ],
-      "css": ["src/content/rules.css"],
+      "css": [
+        "src/content/rules.css"
+      ],
       "run_at": "document_start",
-      "all_frames": true
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/content/main-world.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true,
+      "world": "MAIN"
     }
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "muffle@synaptechco.com",
+      "strict_min_version": "128.0"
+    }
+  }
 }
