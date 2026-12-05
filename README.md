@@ -1,8 +1,12 @@
 # Muffle
 
+![Muffle: calm the loud web in one click](branding/store/muffle-tile-marquee.png)
+
 **Muffle. Sensory-friendly browsing by Synaptech.**
 
 A lightweight, zero-bloat Chrome extension (Manifest V3) that acts like noise-canceling headphones for the browser—calming flashing, auto-playing, visually loud, and cluttered websites in real time for people with sensory sensitivities, ADHD, autism, migraines, or digital fatigue.
+
+![The same news page before and after Muffle: autoplay paused, ads quieted, colours softened, pop-ups gone](branding/store/muffle-before-after.png)
 
 ## Core Principles
 
@@ -22,6 +26,8 @@ A lightweight, zero-bloat Chrome extension (Manifest V3) that acts like noise-ca
 | Focus | ADHD and distraction | Motion, sound, clutter, ads, calm typography, easier reading |
 
 Everything can be fine-tuned, globally or per site.
+
+![The Muffle popup: one switch per site, a live tally of what was calmed, hide-anything picker and comfort profiles](branding/store/muffle-popup.png)
 
 1. **Freeze Motion.** Stops CSS animations and transitions, scroll-driven animations, fixed-background parallax and page transitions. Also stops script-driven animations, SVG animation and marquees, freezes animated GIFs, and pauses video that starts without a click. Muffle also catches motion that scripts drive:
    - **JS parallax and tickers:** elements whose transform keeps changing while you scroll or sit still get pinned where they started. Clicking (e.g. a carousel arrow) still moves them.
