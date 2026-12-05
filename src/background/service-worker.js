@@ -18,39 +18,6 @@
   });
 
   /**
-   * Check whether a tab URL is eligible for Muffle calming.
-   * @param {string | undefined} url
-   * @returns {boolean}
-   */
-  function isSupportedUrl(url) {
-    if (!url || typeof url !== "string") return false;
-    try {
-      const parsed = new URL(url);
-      return (
-        parsed.protocol === "http:" ||
-        parsed.protocol === "https:" ||
-        parsed.protocol === "file:"
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Extract hostname from a URL string.
-   * @param {string | undefined} url
-   * @returns {string}
-   */
-  function extractHostname(url) {
-    if (!url || typeof url !== "string") return "";
-    try {
-      return new URL(url).hostname || "";
-    } catch {
-      return "";
-    }
-  }
-
-  /**
    * Set the extension action badge for a specific tab.
    * @param {number} tabId
    * @param {string} text
@@ -80,12 +47,12 @@
    */
   async function updateBadgeForTab(tabId, url) {
     if (typeof tabId !== "number" || tabId < 0) return;
-    if (!isSupportedUrl(url)) {
+    const { supported, hostname } = storage.parseTabUrl(url);
+    if (!supported) {
       await setBadge(tabId, "");
       return;
     }
 
-    const hostname = extractHostname(url);
     const profile = await storage.resolveForHostname(hostname);
 
     if (profile.enabled) {
@@ -164,6 +131,13 @@
           return true;
         }
 
+        // Frames resolve settings by the page they sit in. Chrome tells them
+        // through location.ancestorOrigins; Firefox frames ask here.
+        if (message.type === "MUFFLE_TOP_HOSTNAME") {
+          sendResponse({ hostname: storage.parseTabUrl(sender?.tab?.url).hostname });
+          return false;
+        }
+
         return false;
       }
     );
@@ -194,8 +168,9 @@
    * @returns {Promise<void>}
    */
   async function toggleSite(tab) {
-    if (!tab || typeof tab.id !== "number" || !isSupportedUrl(tab.url)) return;
-    const host = extractHostname(tab.url);
+    if (!tab || typeof tab.id !== "number") return;
+    const { supported, hostname: host } = storage.parseTabUrl(tab.url);
+    if (!supported) return;
     const state = await storage.getState();
 
     if (!state.global.enabled) {
@@ -225,7 +200,7 @@
           const target = tab && typeof tab.id === "number" ? tab : await getActiveTab();
           if (command === "toggle-site") {
             await toggleSite(target);
-          } else if (command === "hide-element" && target && isSupportedUrl(target.url)) {
+          } else if (command === "hide-element" && target && storage.parseTabUrl(target.url).supported) {
             await chromeApi.tabs.sendMessage(target.id, { type: "MUFFLE_START_PICKER" }, { frameId: 0 });
           }
         } catch {

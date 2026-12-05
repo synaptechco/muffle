@@ -79,6 +79,7 @@
     update,
     scan,
     isActive: () => imagesActive,
+    prune: () => /** @type {any} */ (globalThis).MuffleDefaults?.dropDisconnected(quieted),
     count: () => quieted.size
   };
 })();

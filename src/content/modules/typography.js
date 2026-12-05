@@ -75,6 +75,9 @@
    */
   function processHeading(heading) {
     if (!active) return;
+    // Never rewrite text the user is typing (blog editors, mail compose,
+    // designMode frames): the change would be saved with their work.
+    if (/** @type {HTMLElement} */ (heading).isContentEditable) return;
     const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node) {
@@ -106,12 +109,17 @@
   }
 
   /**
-   * Restore all modified text nodes to their original strings.
+   * Restore modified text nodes to their original strings. A node the page
+   * has rewritten since (a live score, say) keeps the page's newer text.
    */
   function revertAll() {
     for (const textNode of modifiedNodes) {
       const orig = originalTextMap.get(textNode);
-      if (typeof orig === "string" && textNode.isConnected) {
+      if (
+        typeof orig === "string" &&
+        textNode.isConnected &&
+        textNode.nodeValue === toSentenceCase(orig)
+      ) {
         textNode.nodeValue = orig;
       }
       originalTextMap.delete(textNode);
@@ -143,6 +151,7 @@
     isAllCapsText,
     toSentenceCase,
     isActive: () => active,
+    prune: () => /** @type {any} */ (globalThis).MuffleDefaults?.dropDisconnected(modifiedNodes),
     count: () => modifiedNodes.size
   };
 })();

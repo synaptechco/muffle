@@ -128,7 +128,10 @@
     lastIntent = now();
     flushLoops();
   }
-  const INTENT_EVENTS = ["wheel", "scroll", "keydown", "pointerdown", "touchstart", "touchmove"];
+  // pointerover fires once per element the pointer enters, so menus that
+  // open on hover with script animation still run (drift treats pointer
+  // movement as the user's doing too).
+  const INTENT_EVENTS = ["wheel", "scroll", "keydown", "pointerdown", "pointerover", "touchstart", "touchmove"];
 
   // ---------- Lottie ----------
 
@@ -290,7 +293,6 @@
     for (const type of INTENT_EVENTS) {
       w.addEventListener(type, onIntent, { capture: true, passive: true });
     }
-    document.addEventListener("muffle:main-stats-request", report);
     readState();
   }
 

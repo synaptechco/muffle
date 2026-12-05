@@ -83,6 +83,19 @@
   }
 
   /**
+   * Let each module forget elements the page has removed.
+   */
+  function pruneModules() {
+    for (const mod of getModules()) {
+      try {
+        mod.prune?.();
+      } catch {
+        // A module that trips here still counts and scans.
+      }
+    }
+  }
+
+  /**
    * Flush queued SPA DOM mutations to active modules.
    */
   function flushPendingMutations() {
@@ -91,16 +104,9 @@
       pendingRoots.clear();
       return;
     }
-    const g = /** @type {any} */ (globalThis);
-    const scannable = [
-      g.MuffleMotion,
-      g.MuffleDrift,
-      g.MuffleSound,
-      g.MuffleReading,
-      g.MuffleTypography,
-      g.MuffleClutter
-    ].filter(
-      (m) => m && typeof m.scan === "function" && m.isActive?.()
+    pruneModules();
+    const scannable = getModules().filter(
+      (m) => typeof m.scan === "function" && m.isActive?.()
     );
     if (scannable.length === 0) {
       pendingRoots.clear();
@@ -259,11 +265,53 @@
     picker.applyHidden(currentProfile?.enabled ? hiddenSelectors : []);
   }
 
+  /** @type {Promise<string> | null} */
+  let hostnamePromise = null;
+
   /**
-   * Reload the hidden-selector list for this site from storage.
+   * The hostname of the page the user is looking at. Frames (players, ads,
+   * editors) follow the page they sit in, so "off for this site" reaches
+   * them too. Chrome lists the top page in location.ancestorOrigins; in
+   * Firefox a same-origin top can be read directly, and otherwise the
+   * service worker answers from the tab's URL.
+   * @returns {Promise<string>}
+   */
+  function pageHostname() {
+    hostnamePromise ||= (async () => {
+      const own = globalThis.location?.hostname || "";
+      if (globalThis.top === globalThis.self) return own;
+      const ancestors = globalThis.location?.ancestorOrigins;
+      if (ancestors?.length) {
+        try {
+          return new URL(ancestors[ancestors.length - 1]).hostname;
+        } catch {
+          // An opaque ("null") origin: try the other ways.
+        }
+      }
+      try {
+        return /** @type {any} */ (globalThis.top).location.hostname;
+      } catch {
+        // Cross-origin top page.
+      }
+      try {
+        const reply = await chromeApi?.runtime?.sendMessage?.({ type: "MUFFLE_TOP_HOSTNAME" });
+        if (typeof reply?.hostname === "string") return reply.hostname;
+      } catch {
+        // Worker unavailable: fall back to the frame's own site.
+      }
+      return own;
+    })();
+    return hostnamePromise;
+  }
+
+  /**
+   * Reload the hidden-selector list for this site from storage. Hidden
+   * parts are picked in the top page and are paths within it, so frames,
+   * which hold other pages, never apply them.
    * @returns {Promise<void>}
    */
   async function syncHidden() {
+    if (!(/** @type {any} */ (globalThis).MufflePicker?.isTopFrame)) return;
     try {
       hiddenSelectors = await storage.getHiddenSelectors(globalThis.location?.hostname || "");
       applyHiddenSelectors();
@@ -280,6 +328,7 @@
     const g = /** @type {any} */ (globalThis);
     /** @param {any} mod @param {string} [fn] */
     const n = (mod, fn = "count") => (mod && typeof mod[fn] === "function" ? Number(mod[fn]()) || 0 : 0);
+    pruneModules();
     let hidden = 0;
     if (currentProfile?.enabled) {
       for (const sel of hiddenSelectors) {
@@ -309,8 +358,7 @@
   async function syncProfile() {
     const seq = ++syncSeq;
     try {
-      const hostname = globalThis.location?.hostname || "";
-      const profile = await storage.resolveForHostname(hostname);
+      const profile = await storage.resolveForHostname(await pageHostname());
       if (seq !== syncSeq) return;
       applyProfile(profile);
     } catch {
@@ -476,10 +524,4 @@
       }
     );
   }
-
-  /** @type {any} */ (globalThis).MuffleOrchestrator = {
-    getCurrentProfile: () => currentProfile,
-    getCounts,
-    syncProfile
-  };
 })();

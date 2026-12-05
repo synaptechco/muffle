@@ -254,6 +254,32 @@
     return rest;
   }
 
+  // ---------- Content-script helpers ----------
+
+  /**
+   * True while the user has just clicked, tapped or pressed a key.
+   * @returns {boolean}
+   */
+  function hasUserGesture() {
+    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
+    return Boolean(activation?.isActive);
+  }
+
+  /**
+   * Forget nodes the page has removed, so calmed-element lists don't grow
+   * forever on long-lived pages. Works on a Set of nodes or a Map keyed by node.
+   * @param {Set<any> | Map<any, any>} collection
+   * @param {(node: any, value: any) => void} [onDrop] - clean-up for a dropped entry
+   */
+  function dropDisconnected(collection, onDrop) {
+    for (const [node, value] of collection.entries()) {
+      if (node && node.isConnected === false) {
+        collection.delete(node);
+        onDrop?.(node, value);
+      }
+    }
+  }
+
   /** @type {any} */ (globalThis).MuffleDefaults = {
     VERSION,
     FEATURE_KEYS,
@@ -266,6 +292,8 @@
     normalizeProfile,
     resolveProfile,
     matchPreset,
-    presetPatch
+    presetPatch,
+    hasUserGesture,
+    dropDisconnected
   };
 })();

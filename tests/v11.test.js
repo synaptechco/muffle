@@ -523,7 +523,7 @@ test("main world: follows a document.open() rewrite and re-attaches its listener
   // An ad frame rewrites itself; listeners are erased and <html> is new.
   mw.replaceRoot({ "data-muffle-enabled": "true", "data-muffle-audio": "true" });
   assert.ok(mw.winListeners.has("wheel"), "intent listeners are back");
-  assert.ok(mw.ctx.document.listeners.includes("muffle:main-stats-request"));
+  assert.ok(mw.winListeners.has("pointerover"), "hovering counts as intent");
 
   const surprise = new mw.FakeMedia();
   mw.win.HTMLMediaElement.prototype.play.call(surprise);

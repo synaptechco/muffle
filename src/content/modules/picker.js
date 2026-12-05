@@ -227,7 +227,9 @@
 
   /**
    * A stable-enough CSS selector for an element: a unique id when there is
-   * one, otherwise a short tag:nth-of-type path.
+   * one, otherwise a tag:nth-of-type path. The path always runs up to that id
+   * or to <body>; a shorter one could match the same shape elsewhere and
+   * hide parts the user never picked.
    * @param {Element} el
    * @returns {string}
    */
@@ -236,7 +238,7 @@
     const parts = [];
     /** @type {Element | null} */
     let cur = el;
-    while (cur && cur.nodeType === 1 && parts.length < 10) {
+    while (cur && cur.nodeType === 1) {
       if (cur === document.body || cur === document.documentElement) {
         parts.unshift(cur.tagName.toLowerCase());
         break;
@@ -446,7 +448,6 @@
     startPicker,
     stopPicker,
     setHandlers,
-    toast,
-    isPicking: () => picking
+    toast
   };
 })();

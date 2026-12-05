@@ -14,6 +14,7 @@
  * - Never hides <main>, <article>, <nav>, or anything the user just opened.
  */
 (() => {
+  const shared = /** @type {any} */ (globalThis).MuffleDefaults;
   let clutterActive = false;
   let adsActive = false;
 
@@ -120,16 +121,6 @@
   }
 
   /**
-   * True while the user has just clicked, tapped or pressed a key: whatever
-   * appears now is something they asked for.
-   * @returns {boolean}
-   */
-  function hasUserGesture() {
-    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
-    return Boolean(activation?.isActive);
-  }
-
-  /**
    * Text Muffle matches clutter patterns against.
    * @param {HTMLElement} el
    * @returns {string}
@@ -140,6 +131,8 @@
 
   /**
    * Shared guards: element is visible, pinned, and not primary content.
+   * Cheap checks run first: almost nothing is fixed or sticky, so the
+   * subtree search for primary content only runs for the few that are.
    * @param {HTMLElement} el
    * @returns {{ style: CSSStyleDeclaration, rect: DOMRect, areaRatio: number, vh: number } | null}
    */
@@ -152,13 +145,14 @@
     if (tag === "HTML" || tag === "BODY" || tag === "MAIN" || tag === "ARTICLE" || tag === "NAV") {
       return null;
     }
-    // Never hide containers that hold primary content or navigation.
-    if (el.querySelector("main, article, nav")) return null;
 
     const style = globalThis.getComputedStyle?.(el);
     if (!style) return null;
-    if (style.display === "none" || style.visibility === "hidden") return null;
     if (style.position !== "fixed" && style.position !== "sticky") return null;
+    if (style.display === "none" || style.visibility === "hidden") return null;
+
+    // Never hide containers that hold primary content or navigation.
+    if (el.querySelector("main, article, nav")) return null;
 
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
@@ -169,50 +163,38 @@
   }
 
   /**
-   * Check whether an element is small, pinned clutter that is safe to hide.
+   * What an element is, if it should be hidden. Small pinned layers are
+   * clutter (chat bubbles, cookie bars, floating players). Large fixed layers
+   * are pop-ups, hidden only when they opened without the user asking.
    * @param {HTMLElement} el
-   * @returns {boolean}
+   * @returns {"clutter" | "popup" | null}
    */
-  function isClutterCandidate(el) {
+  function classify(el) {
     const info = pinnedInfo(el);
-    if (!info) return false;
-    // Conservative guard: large layers are handled by isPopupCandidate.
-    if (info.areaRatio > 0.45) return false;
+    if (!info) return null;
+    const text = describe(el);
 
-    if (CLUTTER_PATTERN.test(describe(el))) return true;
-
-    if (info.style.position !== "fixed") return false;
-
-    // Small fixed corner floating widget (e.g. unlabeled chat/help bubble).
-    if (info.rect.width <= 120 && info.rect.height <= 120 && info.rect.bottom >= info.vh - 160) {
-      return true;
+    if (info.areaRatio <= 0.45) {
+      if (CLUTTER_PATTERN.test(text)) return "clutter";
+      if (info.style.position !== "fixed") return null;
+      // Small fixed corner floating widget (e.g. unlabeled chat/help bubble).
+      if (info.rect.width <= 120 && info.rect.height <= 120 && info.rect.bottom >= info.vh - 160) {
+        return "clutter";
+      }
+      // Floating video player that appeared on its own.
+      if (!shared.hasUserGesture() && el.querySelector("video, iframe[src*='youtube'], iframe[src*='vimeo'], iframe[src*='player'], iframe[src*='imasdk']")) {
+        return "clutter";
+      }
+      return null;
     }
 
-    // Floating video player that appeared on its own.
-    if (!hasUserGesture() && el.querySelector("video, iframe[src*='youtube'], iframe[src*='vimeo'], iframe[src*='player'], iframe[src*='imasdk']")) {
-      return true;
-    }
-
-    return false;
-  }
-
-  /**
-   * Check whether an element is a pop-up or full-screen overlay that opened
-   * without the user asking for it.
-   * @param {HTMLElement} el
-   * @returns {boolean}
-   */
-  function isPopupCandidate(el) {
-    if (hasUserGesture()) return false;
-    const info = pinnedInfo(el);
-    if (!info || info.style.position !== "fixed") return false;
-    if (info.areaRatio <= 0.45) return false;
+    if (info.style.position !== "fixed" || shared.hasUserGesture()) return null;
     const isDialog =
       el.getAttribute("aria-modal") === "true" ||
       el.getAttribute("role") === "dialog" ||
       el.getAttribute("role") === "alertdialog" ||
       el.tagName === "DIALOG";
-    return isDialog || MODAL_PATTERN.test(describe(el)) || CLUTTER_PATTERN.test(describe(el));
+    return isDialog || MODAL_PATTERN.test(text) || CLUTTER_PATTERN.test(text) ? "popup" : null;
   }
 
   /**
@@ -278,12 +260,9 @@
         if (pos === "fixed" || pos === "sticky") pinned.unshift(/** @type {HTMLElement} */ (el));
       }
       for (const el of pinned) {
-        if (isClutterCandidate(el)) {
-          hide(el, false);
-          break;
-        }
-        if (isPopupCandidate(el)) {
-          hide(el, true);
+        const kind = classify(el);
+        if (kind) {
+          hide(el, kind === "popup");
           break;
         }
       }
@@ -321,19 +300,10 @@
         root.querySelectorAll(CANDIDATE_SELECTOR).forEach((n) => candidates.push(/** @type {HTMLElement} */ (n)));
       }
       for (const el of candidates) {
-        if (isClutterCandidate(el)) {
-          hide(el, false);
-        } else if (isPopupCandidate(el)) {
-          hide(el, true);
-        }
+        const kind = classify(el);
+        if (kind) hide(el, kind === "popup");
       }
-      // Forget pop-ups the page removed, and unlock scrolling only while needed.
-      for (const el of hiddenModals) {
-        if (!el.isConnected) hiddenModals.delete(el);
-      }
-      if (hiddenModals.size === 0) {
-        document.documentElement?.removeAttribute("data-muffle-unlock-scroll");
-      }
+      prune();
     }
 
     if (adsActive && canQuery) {
@@ -343,6 +313,19 @@
       root.querySelectorAll(AD_HINT_SELECTOR).forEach((n) => {
         if (isNamedAd(n)) quietAd(/** @type {HTMLElement} */ (n));
       });
+    }
+  }
+
+  /**
+   * Forget what the page removed, and unlock scrolling only while a hidden
+   * pop-up is still there.
+   */
+  function prune() {
+    shared.dropDisconnected(hiddenElements);
+    shared.dropDisconnected(hiddenModals);
+    shared.dropDisconnected(quietedAds);
+    if (hiddenModals.size === 0) {
+      document.documentElement?.removeAttribute("data-muffle-unlock-scroll");
     }
   }
 
@@ -387,8 +370,8 @@
   /** @type {any} */ (globalThis).MuffleClutter = {
     update,
     scan,
-    isClutterCandidate,
-    isPopupCandidate,
+    prune,
+    classify,
     isNamedAd,
     sweepViewport,
     isActive: () => clutterActive || adsActive,
@@ -404,10 +387,7 @@
   function countAds() {
     let n = 0;
     for (const el of quietedAds) {
-      if (!el.isConnected) {
-        quietedAds.delete(el);
-        continue;
-      }
+      if (!el.isConnected) continue;
       const rect = el.getBoundingClientRect?.();
       if (!rect || (rect.width >= 20 && rect.height >= 20)) n++;
     }

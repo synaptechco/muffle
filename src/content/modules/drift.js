@@ -16,6 +16,7 @@
  * Reversible: removing the attribute and stylesheet restores the page.
  */
 (() => {
+  const shared = /** @type {any} */ (globalThis).MuffleDefaults;
   let active = false;
 
   const STYLE_ID = "muffle-still-style";
@@ -74,15 +75,6 @@
    */
   function now() {
     return globalThis.performance?.now?.() ?? Date.now();
-  }
-
-  /**
-   * True while the user has just clicked, tapped or pressed a key.
-   * @returns {boolean}
-   */
-  function hasUserGesture() {
-    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
-    return Boolean(activation?.isActive);
   }
 
   /**
@@ -175,7 +167,7 @@
   function onMutations(mutations) {
     if (!active) return;
     const t = now();
-    const gesture = hasUserGesture();
+    const gesture = shared.hasUserGesture();
     const scrolling = t - lastScroll < 400;
     // The pointer is moving and the page isn't scrolling: a hover effect or
     // drag the user is driving. Leave it alone.
@@ -248,18 +240,22 @@
   }
 
   /**
-   * Scan a subtree for carousels and drop pins on removed elements.
+   * Scan a subtree for carousels.
    * @param {ParentNode} root
    */
   function scan(root) {
     if (!active || !root) return;
     pauseCarousels(root);
-    for (const [el, id] of locked) {
-      if (!el.isConnected) {
-        locked.delete(el);
-        rules.delete(id);
-      }
-    }
+  }
+
+  /**
+   * Drop pins and carousels the page removed.
+   */
+  function prune() {
+    const before = rules.size;
+    shared.dropDisconnected(locked, (/** @type {any} */ _el, /** @type {string} */ id) => rules.delete(id));
+    shared.dropDisconnected(pausedCarousels);
+    if (rules.size !== before) flushRules();
   }
 
   /**
@@ -334,6 +330,7 @@
     update,
     scan,
     isActive: () => active,
+    prune,
     count: () => locked.size + pausedCarousels.size,
     // Exposed for unit tests.
     _onMutations: onMutations,

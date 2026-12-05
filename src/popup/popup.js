@@ -76,25 +76,6 @@
   }
 
   /**
-   * Extract hostname if the tab URL is http/https/file.
-   * @param {string | undefined} url
-   * @returns {{ supported: boolean, hostname: string }}
-   */
-  function parseTabUrl(url) {
-    if (!url) return { supported: false, hostname: "" };
-    try {
-      const parsed = new URL(url);
-      const supported =
-        parsed.protocol === "http:" ||
-        parsed.protocol === "https:" ||
-        parsed.protocol === "file:";
-      return { supported, hostname: parsed.hostname || "" };
-    } catch {
-      return { supported: false, hostname: "" };
-    }
-  }
-
-  /**
    * Ask the background worker to refresh the active tab badge.
    */
   function notifyBadgeUpdate() {
@@ -604,7 +585,7 @@
         const tab = tabs?.[0];
         if (tab && typeof tab.id === "number") {
           activeTabId = tab.id;
-          const parsed = parseTabUrl(tab.url);
+          const parsed = storage.parseTabUrl(tab.url);
           isSupportedTab = parsed.supported;
           activeHostname = parsed.hostname;
         }

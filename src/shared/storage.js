@@ -69,6 +69,24 @@
   }
 
   /**
+   * Whether Muffle can run on a tab URL (http, https or file), and its
+   * normalized hostname for per-site lookups.
+   * @param {string | undefined} url
+   * @returns {{ supported: boolean, hostname: string }}
+   */
+  function parseTabUrl(url) {
+    if (!url || typeof url !== "string") return { supported: false, hostname: "" };
+    try {
+      const parsed = new URL(url);
+      const supported =
+        parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "file:";
+      return { supported, hostname: normalizeHostname(parsed.hostname) };
+    } catch {
+      return { supported: false, hostname: "" };
+    }
+  }
+
+  /**
    * Sanitize a partial site override object, keeping only recognized fields.
    * @param {unknown} raw
    * @returns {Record<string, unknown> | null}
@@ -372,6 +390,7 @@
   /** @type {any} */ (globalThis).MuffleStorage = {
     STORAGE_KEYS,
     normalizeHostname,
+    parseTabUrl,
     getState,
     getGlobalProfile,
     setGlobalProfile,

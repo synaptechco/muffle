@@ -8,6 +8,7 @@
  * - Cleanly reversible without page reload
  */
 (() => {
+  const shared = /** @type {any} */ (globalThis).MuffleDefaults;
   let active = false;
 
   /** @type {WeakMap<HTMLVideoElement, { hadAutoplay: boolean }>} */
@@ -74,6 +75,8 @@
   function freezeGif(img) {
     if (!active || frozenGifs.has(img) || !img.isConnected) return;
     if (!img.naturalWidth || !img.naturalHeight) return;
+    // A GIF in an editor: a canvas added here would be saved with the post.
+    if (img.isContentEditable) return;
 
     try {
       const canvas = document.createElement("canvas");
@@ -183,15 +186,6 @@
   }
 
   /**
-   * True while the user has just interacted with the page (click, key press).
-   * @returns {boolean}
-   */
-  function hasUserGesture() {
-    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
-    return Boolean(activation?.isActive);
-  }
-
-  /**
    * Capture-phase "play" listener: stops script-driven autoplay (feeds, hover
    * previews, background hero videos) while leaving user-started playback alone.
    * @param {Event} event
@@ -200,7 +194,7 @@
     if (!active) return;
     const target = event.target;
     if (!(target instanceof HTMLVideoElement)) return;
-    if (hasUserGesture()) {
+    if (shared.hasUserGesture()) {
       pausedVideos.delete(target);
       return;
     }
@@ -311,6 +305,24 @@
   }
 
   /**
+   * Forget what the page removed. A GIF whose <img> is gone takes its canvas
+   * with it, so no ghost picture stays behind and its bitmap is freed.
+   */
+  function prune() {
+    shared.dropDisconnected(frozenGifs, (_img, entry) => entry.canvas.remove());
+    shared.dropDisconnected(activeVideos);
+    shared.dropDisconnected(pausedVideos);
+    shared.dropDisconnected(pausedSvgs);
+    shared.dropDisconnected(stoppedMarquees);
+    for (const anim of pausedAnimations) {
+      const target = /** @type {any} */ (anim.effect)?.target;
+      if (anim.playState !== "paused" || target?.isConnected === false) {
+        pausedAnimations.delete(anim);
+      }
+    }
+  }
+
+  /**
    * Attach or detach the document-level play listener.
    * @param {boolean} on
    */
@@ -346,6 +358,7 @@
     update,
     scan,
     isActive: () => active,
+    prune,
     count: () =>
       frozenGifs.size +
       pausedVideos.size +

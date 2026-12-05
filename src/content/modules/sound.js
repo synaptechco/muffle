@@ -10,6 +10,7 @@
  * - Cleanly reversible: only what Muffle muted is unmuted.
  */
 (() => {
+  const shared = /** @type {any} */ (globalThis).MuffleDefaults;
   let active = false;
 
   /** @type {Set<HTMLMediaElement>} */
@@ -18,15 +19,6 @@
   const pausedByMuffle = new Set();
   /** @type {WeakSet<HTMLMediaElement>} */
   const userStarted = new WeakSet();
-
-  /**
-   * True while the user has just interacted with the page (click, key press).
-   * @returns {boolean}
-   */
-  function hasUserGesture() {
-    const activation = /** @type {any} */ (globalThis.navigator)?.userActivation;
-    return Boolean(activation?.isActive);
-  }
 
   /**
    * Silence one media element that is making sound on its own.
@@ -56,7 +48,7 @@
     if (!active) return;
     const target = event.target;
     if (typeof HTMLMediaElement === "undefined" || !(target instanceof HTMLMediaElement)) return;
-    if (hasUserGesture()) {
+    if (shared.hasUserGesture()) {
       userStarted.add(target);
       // The user unmuted or played it: hand control back.
       mutedByMuffle.delete(target);
@@ -134,6 +126,10 @@
     update,
     scan,
     isActive: () => active,
+    prune: () => {
+      shared.dropDisconnected(mutedByMuffle);
+      shared.dropDisconnected(pausedByMuffle);
+    },
     count: () => mutedByMuffle.size + pausedByMuffle.size
   };
 })();

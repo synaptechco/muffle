@@ -6,6 +6,10 @@
  */
 (() => {
   const OVERLAY_ID = "muffle-visual-overlay";
+  // The top page's layer already filters every frame drawn beneath it; a
+  // frame's own layer would soften players, maps and ads a second time.
+  // top vs self, as the picker does: in Firefox globalThis is a sandbox.
+  const isTopFrame = globalThis.top === globalThis.self;
 
   /**
    * Ensure or remove the visual softening overlay element on <html>.
@@ -15,7 +19,7 @@
     const root = document.documentElement;
     if (!root) return;
 
-    const shouldEnable = Boolean(profile?.enabled && profile?.softenVisuals?.enabled);
+    const shouldEnable = isTopFrame && Boolean(profile?.enabled && profile?.softenVisuals?.enabled);
     const existing = document.getElementById(OVERLAY_ID);
 
     if (!shouldEnable) {
