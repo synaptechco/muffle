@@ -74,6 +74,8 @@ Firefox uses `background.scripts` and Chrome uses `background.service_worker`; e
 
 **Checks:** run `node --test` for unit tests and `npx --yes -p typescript@5 tsc --noEmit` to type-check the JSDoc annotations.
 
+**Packaging:** run `node scripts/package.js` (Node 22.2+) to build `dist/muffle-<version>-chrome.zip` (Chrome Web Store; Firefox-only manifest keys removed so Chrome doesn't warn about them) and `dist/muffle-<version>-firefox.zip` (Firefox Add-ons). It contains only the manifest, `src/`, the icon PNGs and the licence, and fails if the manifest points at a missing file.
+
 ## License
 
 [MIT](LICENSE) © Synaptech LLC

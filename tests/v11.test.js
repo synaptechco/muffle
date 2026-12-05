@@ -320,12 +320,23 @@ function loadMainWorld() {
     constructor() { this.muted = false; this.volume = 1; this.plays = 0; }
     play() { this.plays++; return Promise.resolve(); }
   }
+  class FakeAudioContext {
+    constructor() { this.resumes = 0; }
+    resume() { this.resumes++; return Promise.resolve(); }
+  }
+  class FakeSource {
+    constructor(context) { this.context = context; this.started = false; }
+    start() { this.started = true; }
+    stop() { if (!this.started) throw new Error("InvalidStateError"); this.started = false; }
+  }
   const win = {
     requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length; },
     cancelAnimationFrame() {},
     addEventListener(t, fn) { winListeners.set(t, fn); },
     removeEventListener() {},
     HTMLMediaElement: FakeMedia,
+    AudioContext: FakeAudioContext,
+    AudioScheduledSourceNode: FakeSource,
     Notification: { permission: "default", requestPermission: () => Promise.resolve("granted") }
   };
   const ctx = {
@@ -358,6 +369,7 @@ function loadMainWorld() {
     win,
     ctx,
     FakeMedia,
+    FakeSource,
     setAttrs(obj) {
       attrs.clear();
       for (const [k, v] of Object.entries(obj)) attrs.set(k, v);
@@ -433,6 +445,38 @@ test("main world: mutes surprise sound, allows clicked sound, declines unprompte
   // Turning sound-quieting off unmutes what Muffle muted.
   mw.setAttrs({ "data-muffle-enabled": "true" });
   assert.equal(surprise.muted, false);
+});
+
+test("main world: Web Audio unlocked by a clicked resume() keeps playing; a skipped sound can still be stopped", () => {
+  const mw = loadMainWorld();
+  mw.setAttrs({ "data-muffle-enabled": "true", "data-muffle-audio": "true" });
+  const act = mw.ctx.navigator.userActivation;
+
+  // A context made at load with no click: its sounds are skipped, and the
+  // page's later stop() must not throw.
+  const surprise = new mw.win.AudioContext();
+  const blip = new mw.FakeSource(surprise);
+  blip.start();
+  assert.equal(blip.started, false);
+  assert.doesNotThrow(() => blip.stop());
+
+  // The common game pattern: unlock with resume() on a click, play later.
+  const game = new mw.win.AudioContext();
+  act.isActive = true;
+  game.resume();
+  act.isActive = false;
+  assert.equal(game.resumes, 1, "the page's resume() still runs");
+  const shot = new mw.FakeSource(game);
+  shot.start();
+  assert.equal(shot.started, true, "sound after a clicked resume() plays");
+  assert.doesNotThrow(() => shot.stop());
+
+  // A resume() without a click doesn't unlock anything.
+  const sneaky = new mw.win.AudioContext();
+  sneaky.resume();
+  const ping = new mw.FakeSource(sneaky);
+  ping.start();
+  assert.equal(ping.started, false);
 });
 
 // ---------- Busy news pages (the Daily Mail litmus test) ----------

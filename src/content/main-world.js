@@ -232,20 +232,44 @@
     };
     Object.defineProperty(Wrapped, "name", { value: name });
     w[name] = Wrapped;
+    // Sites often create a context at load and unlock it with resume() on a
+    // click, then play sounds later. A resume() during a click counts as the
+    // user starting sound for that context.
+    const nativeResume = Native.prototype?.resume;
+    if (typeof nativeResume === "function") {
+      Native.prototype.resume = function resume() {
+        if (hasUserGesture()) userContexts.add(/** @type {any} */ (this));
+        return nativeResume.apply(this, arguments);
+      };
+    }
   }
+  /** Source nodes whose start() Muffle skipped; their stop() must not throw. */
+  /** @type {WeakSet<AudioScheduledSourceNode>} */
+  const skippedSources = new WeakSet();
   const sourceProto = w.AudioScheduledSourceNode?.prototype;
   const nativeStart = sourceProto?.start;
+  const nativeStop = sourceProto?.stop;
   if (nativeStart) {
     sourceProto.start = function start() {
       const node = /** @type {AudioScheduledSourceNode} */ (this);
       if (hasUserGesture()) {
         userContexts.add(node.context);
       } else if (state.audio && !userContexts.has(node.context)) {
+        skippedSources.add(node);
         stats.sounds++;
         report();
         return undefined;
       }
+      skippedSources.delete(node);
       return nativeStart.apply(this, arguments);
+    };
+  }
+  if (nativeStop) {
+    sourceProto.stop = function stop() {
+      // The browser throws InvalidStateError for stop() before start(); the
+      // page did call start(), so act as if the sound played and ended.
+      if (skippedSources.has(/** @type {any} */ (this))) return undefined;
+      return nativeStop.apply(this, arguments);
     };
   }
 
