@@ -311,7 +311,7 @@ test("sound: pauses autoplaying audio, mutes video, leaves user-started media al
  */
 function loadMainWorld() {
   const attrs = new Map();
-  let observerCb = null;
+  const observers = [];
   let clock = 0;
   const rafQueue = [];
   const winListeners = new Map();
@@ -324,6 +324,7 @@ function loadMainWorld() {
     requestAnimationFrame(cb) { rafQueue.push(cb); return rafQueue.length; },
     cancelAnimationFrame() {},
     addEventListener(t, fn) { winListeners.set(t, fn); },
+    removeEventListener() {},
     HTMLMediaElement: FakeMedia,
     Notification: { permission: "default", requestPermission: () => Promise.resolve("granted") }
   };
@@ -333,12 +334,18 @@ function loadMainWorld() {
     performance: { now: () => clock },
     document: {
       documentElement: { getAttribute: (k) => attrs.get(k) ?? null },
+      // Collected so tests can see listeners re-attach after document.open().
+      listeners: [],
       visibilityState: "visible",
       querySelectorAll: () => [],
       dispatchEvent: (e) => docEvents.push(e),
-      addEventListener() {}
+      addEventListener(t) { this.listeners.push(t); }
     },
-    MutationObserver: class { constructor(cb) { observerCb = cb; } observe() {} },
+    MutationObserver: class {
+      constructor(cb) { this.cb = cb; observers.push(this); }
+      observe(target) { this.target = target; }
+      disconnect() { this.target = null; }
+    },
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     setTimeout: () => 0,
     setInterval: () => 0,
@@ -354,7 +361,16 @@ function loadMainWorld() {
     setAttrs(obj) {
       attrs.clear();
       for (const [k, v] of Object.entries(obj)) attrs.set(k, v);
-      observerCb?.();
+      for (const o of observers) if (o.target) o.cb();
+    },
+    /** Simulate document.open(): a new <html> with these attributes. */
+    replaceRoot(obj) {
+      attrs.clear();
+      for (const [k, v] of Object.entries(obj)) attrs.set(k, v);
+      winListeners.clear();
+      ctx.document.listeners.length = 0;
+      ctx.document.documentElement = { getAttribute: (k) => attrs.get(k) ?? null };
+      for (const o of observers) if (o.target === ctx.document) o.cb();
     },
     advance(ms) { clock += ms; },
     winListeners,
@@ -417,4 +433,105 @@ test("main world: mutes surprise sound, allows clicked sound, declines unprompte
   // Turning sound-quieting off unmutes what Muffle muted.
   mw.setAttrs({ "data-muffle-enabled": "true" });
   assert.equal(surprise.muted, false);
+});
+
+// ---------- Busy news pages (the Daily Mail litmus test) ----------
+
+test("clutter: names ad slots by whole words in ids and classes, not substrings", () => {
+  setupDom();
+  setNavigator();
+  require("../src/content/modules/clutter.js");
+  const C = globalThis.MuffleClutter;
+  const el = (id, className) => Object.assign(new El("div"), { id, className });
+
+  for (const [id, cls] of [
+    ["billBoard", "adHolder billboard"],
+    ["", "dmg-ads dmg-ads-justify-center"],
+    ["sidebar_advert", ""],
+    ["", "sponsored-content"],
+    ["leaderAd", ""]
+  ]) {
+    assert.equal(C.isNamedAd(el(id, cls)), true, `${id} ${cls}`);
+  }
+  for (const [id, cls] of [
+    ["header", "site-header"],
+    ["", "download-button"],
+    ["", "shadow loader"],
+    ["", "molads_channel_feed_on"],
+    ["", "add-to-cart"]
+  ]) {
+    assert.equal(C.isNamedAd(el(id, cls)), false, `${id} ${cls}`);
+  }
+  // A page-sized wrapper or one holding the story is never an ad.
+  const wrapper = el("", "ad-wrapper");
+  wrapper._rect = { width: 1000, height: 800, bottom: 800, left: 0, top: 0 };
+  assert.equal(C.isNamedAd(wrapper), false);
+  const story = el("", "ads-and-story");
+  story.querySelector = (sel) => (sel.includes("article") ? new El("article") : null);
+  assert.equal(C.isNamedAd(story), false);
+});
+
+test("clutter: an ad slot found after its inner frame is faded and counted once", () => {
+  const { body } = setupDom();
+  setNavigator();
+  require("../src/content/modules/clutter.js");
+  const C = globalThis.MuffleClutter;
+
+  const inner = new El("div");
+  inner.id = "google_ads_iframe_/1/home_0__container__";
+  const outer = Object.assign(new El("aside"), { className: "dmg-ads dmg-ads-mpu" });
+  outer.querySelectorAll = (sel) => (sel === "[data-muffle-ad]" && inner.hasAttribute("data-muffle-ad") ? [inner] : []);
+  // The known-markup pass finds the inner frame first, the word pass the slot.
+  body.querySelectorAll = (sel) => (sel.includes("google_ads_iframe") ? [inner] : sel.includes('[class*="ad" i]') ? [outer] : []);
+
+  C.update({ enabled: true, clearClutter: false, quietAds: true });
+  assert.equal(outer.getAttribute("data-muffle-ad"), "true");
+  assert.equal(inner.hasAttribute("data-muffle-ad"), false, "no double fade");
+  assert.equal(C.countAds(), 1);
+  C.update({ enabled: false });
+});
+
+test("clutter: the viewport sweep hides a player that starts floating after it was added", () => {
+  const { body } = setupDom();
+  setNavigator();
+  require("../src/content/modules/clutter.js");
+  const C = globalThis.MuffleClutter;
+
+  const player = new El("div");
+  player.querySelector = (sel) => (sel.includes("video") ? new El("video") : null);
+  player.parentElement = body;
+  const video = new El("video");
+  video.parentElement = player;
+  document.elementsFromPoint = () => [video];
+
+  C.update({ enabled: true, clearClutter: true, quietAds: false });
+  assert.equal(player.hasAttribute("data-muffle-hidden"), false, "inline player stays");
+
+  // The page adds a class that pins it to the corner as you scroll.
+  player._style = { position: "fixed", display: "block", visibility: "visible" };
+  player._rect = { width: 485, height: 291, bottom: 790, left: 500, top: 499 };
+  C.sweepViewport();
+  assert.equal(player.getAttribute("data-muffle-hidden"), "true");
+  assert.equal(C.count(), 1);
+  C.update({ enabled: false });
+});
+
+test("main world: follows a document.open() rewrite and re-attaches its listeners", () => {
+  const mw = loadMainWorld();
+  mw.setAttrs({ "data-muffle-enabled": "true", "data-muffle-audio": "true" });
+
+  // An ad frame rewrites itself; listeners are erased and <html> is new.
+  mw.replaceRoot({ "data-muffle-enabled": "true", "data-muffle-audio": "true" });
+  assert.ok(mw.winListeners.has("wheel"), "intent listeners are back");
+  assert.ok(mw.ctx.document.listeners.includes("muffle:main-stats-request"));
+
+  const surprise = new mw.FakeMedia();
+  mw.win.HTMLMediaElement.prototype.play.call(surprise);
+  assert.equal(surprise.muted, true, "still calming after the rewrite");
+
+  // Content script turns audio off on the new <html>: the guard hears it.
+  mw.setAttrs({ "data-muffle-enabled": "true" });
+  const later = new mw.FakeMedia();
+  mw.win.HTMLMediaElement.prototype.play.call(later);
+  assert.equal(later.muted, false);
 });

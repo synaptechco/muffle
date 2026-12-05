@@ -128,9 +128,7 @@
     lastIntent = now();
     flushLoops();
   }
-  for (const type of ["wheel", "scroll", "keydown", "pointerdown", "touchstart", "touchmove"]) {
-    w.addEventListener(type, onIntent, { capture: true, passive: true });
-  }
+  const INTENT_EVENTS = ["wheel", "scroll", "keydown", "pointerdown", "touchstart", "touchmove"];
 
   // ---------- Lottie ----------
 
@@ -267,15 +265,35 @@
 
   // ---------- Wiring ----------
 
-  readState();
-  new MutationObserver(readState).observe(root, {
-    attributes: true,
-    attributeFilter: [
-      "data-muffle-enabled",
-      "data-muffle-motion",
-      "data-muffle-audio",
-      "data-muffle-clutter"
-    ]
-  });
-  document.addEventListener("muffle:main-stats-request", report);
+  const attrObserver = new MutationObserver(readState);
+  /** @type {Element | null} */
+  let watchedRoot = null;
+
+  /**
+   * Follow the current <html>. document.open() (common in ad frames) swaps in
+   * a new one and erases listeners on the document and window, so re-attach.
+   */
+  function watchRoot() {
+    const html = document.documentElement;
+    if (!html || html === watchedRoot) return;
+    watchedRoot = html;
+    attrObserver.disconnect();
+    attrObserver.observe(html, {
+      attributes: true,
+      attributeFilter: [
+        "data-muffle-enabled",
+        "data-muffle-motion",
+        "data-muffle-audio",
+        "data-muffle-clutter"
+      ]
+    });
+    for (const type of INTENT_EVENTS) {
+      w.addEventListener(type, onIntent, { capture: true, passive: true });
+    }
+    document.addEventListener("muffle:main-stats-request", report);
+    readState();
+  }
+
+  watchRoot();
+  new MutationObserver(watchRoot).observe(document, { childList: true });
 })();

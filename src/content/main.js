@@ -47,6 +47,9 @@
   const pendingRoots = new Set();
   /** @type {number | null} */
   let flushTimer = null;
+  /** The <html> Muffle last calmed; a new one means document.open() replaced it. */
+  /** @type {Element | null} */
+  let boundRoot = null;
 
   /**
    * Toggle a boolean data attribute on an element.
@@ -106,7 +109,11 @@
 
     for (const root of pendingRoots) {
       for (const mod of scannable) {
-        mod.scan(root);
+        try {
+          mod.scan(root);
+        } catch {
+          // A module that trips on one node still scans the next.
+        }
       }
     }
     pendingRoots.clear();
@@ -133,6 +140,10 @@
     if (spaObserver || !document.documentElement) return;
 
     spaObserver = new MutationObserver((mutations) => {
+      if (document.documentElement && document.documentElement !== boundRoot) {
+        rebindReplacedDocument();
+        return;
+      }
       for (const mutation of mutations) {
         // Lazy-loaded images swap in their real (possibly animated) src later.
         if (mutation.type === "attributes") {
@@ -159,7 +170,9 @@
       }
     });
 
-    spaObserver.observe(document.documentElement, {
+    // Watch the document itself, not <html>, so a document.open() rewrite
+    // (common in ad frames) is noticed instead of silently ending the watch.
+    spaObserver.observe(document, {
       childList: true,
       subtree: true,
       attributes: true,
@@ -175,6 +188,7 @@
     currentProfile = profile;
     const root = document.documentElement;
     if (!root) return;
+    boundRoot = root;
 
     if (!profile || !profile.enabled) {
       for (const attr of Object.values(ATTRIBUTES)) {
@@ -205,14 +219,35 @@
       }
     }
 
+    // One module failing on an odd page must not leave the others off.
     for (const mod of getModules()) {
       if (typeof mod.update === "function") {
-        mod.update(profile);
+        try {
+          mod.update(profile);
+        } catch (error) {
+          console.debug?.("Muffle: a calming module failed here", error);
+        }
       }
     }
 
     updateSpaObserver(Boolean(profile?.enabled));
     applyHiddenSelectors();
+  }
+
+  /**
+   * document.open() swapped in a new <html> and erased every listener on the
+   * document and window. Cycle the modules off and on so each re-attaches
+   * its listeners and re-marks the new page, then restore our own listeners.
+   */
+  function rebindReplacedDocument() {
+    const profile = currentProfile;
+    bindDocumentListeners();
+    if (!profile?.enabled) {
+      boundRoot = document.documentElement;
+      return;
+    }
+    applyProfile({ ...profile, enabled: false });
+    applyProfile(profile);
   }
 
   /**
@@ -239,7 +274,7 @@
 
   /**
    * How many things Muffle has calmed on this page, by kind.
-   * @returns {{ motion: number, sound: number, clutter: number, ads: number, images: number, hidden: number }}
+   * @returns {{ motion: number, sound: number, clutter: number, ads: number, images: number, headings: number, hidden: number }}
    */
   function getCounts() {
     const g = /** @type {any} */ (globalThis);
@@ -261,6 +296,7 @@
       clutter: n(g.MuffleClutter) + mainStats.prompts,
       ads: n(g.MuffleClutter, "countAds"),
       images: n(g.MuffleReading),
+      headings: n(g.MuffleTypography),
       hidden
     };
   }
@@ -280,6 +316,29 @@
     } catch {
       // Ignore transient storage errors on restricted frames.
     }
+  }
+
+  /**
+   * Tally from the main-world guard.
+   * @param {Event} event
+   */
+  function onMainStats(event) {
+    try {
+      const detail = JSON.parse(String(/** @type {CustomEvent} */ (event).detail || "{}"));
+      mainStats = {
+        loops: Number(detail.loops) || 0,
+        lottie: Number(detail.lottie) || 0,
+        sounds: Number(detail.sounds) || 0,
+        prompts: Number(detail.prompts) || 0
+      };
+    } catch {
+      // Ignore malformed events.
+    }
+  }
+
+  /** Listeners on the document; safe to call again after document.open(). */
+  function bindDocumentListeners() {
+    document.addEventListener("muffle:main-stats", onMainStats);
   }
 
   // Ensure document.documentElement exists even in edge-case documents.
@@ -308,20 +367,7 @@
   syncProfile();
   syncHidden();
 
-  // Tally from the main-world guard.
-  document.addEventListener("muffle:main-stats", (event) => {
-    try {
-      const detail = JSON.parse(String(/** @type {CustomEvent} */ (event).detail || "{}"));
-      mainStats = {
-        loops: Number(detail.loops) || 0,
-        lottie: Number(detail.lottie) || 0,
-        sounds: Number(detail.sounds) || 0,
-        prompts: Number(detail.prompts) || 0
-      };
-    } catch {
-      // Ignore malformed events.
-    }
-  });
+  bindDocumentListeners();
 
   // Element picker: remember what the user hides, and let them undo.
   const picker = /** @type {any} */ (globalThis).MufflePicker;
@@ -393,6 +439,24 @@
             profile: currentProfile,
             counts: getCounts()
           });
+          return false;
+        }
+
+        // Sent to every frame at once: ad slots, video players and embeds
+        // calm themselves inside their own frames, so each reports its share.
+        if (message.type === "MUFFLE_REPORT_COUNTS") {
+          if (currentProfile?.enabled && chromeApi?.runtime?.sendMessage) {
+            const counts = getCounts();
+            const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+            if (total > 0) {
+              try {
+                const sent = chromeApi.runtime.sendMessage({ type: "MUFFLE_FRAME_COUNTS", counts });
+                sent?.catch?.(() => {});
+              } catch {
+                // Popup closed in the meantime.
+              }
+            }
+          }
           return false;
         }
 

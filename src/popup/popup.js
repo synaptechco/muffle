@@ -118,6 +118,55 @@
     }
   }
 
+  /** Counts reported by the page's inner frames (ads, players, embeds). */
+  /** @type {Map<number, { counts: Record<string, number>, at: number }>} */
+  const frameCounts = new Map();
+  /** A frame's report stays in the tally this long without a refresh. */
+  const FRAME_REPORT_TTL_MS = 5000;
+
+  if (chromeApi?.runtime?.onMessage) {
+    chromeApi.runtime.onMessage.addListener(
+      /** @param {any} message @param {any} sender */
+      (message, sender) => {
+        if (message?.type !== "MUFFLE_FRAME_COUNTS" || !message.counts) return;
+        if (sender?.tab?.id !== activeTabId || !sender.frameId) return;
+        frameCounts.set(sender.frameId, { counts: message.counts, at: Date.now() });
+      }
+    );
+  }
+
+  /** Ask every frame of the page (not only the top) to report what it calmed. */
+  function requestFrameCounts() {
+    if (activeTabId === null || !chromeApi?.tabs?.sendMessage) return;
+    try {
+      const sent = chromeApi.tabs.sendMessage(activeTabId, { type: "MUFFLE_REPORT_COUNTS" });
+      sent?.catch?.(() => {});
+    } catch {
+      // No frame is listening.
+    }
+  }
+
+  /**
+   * Top-frame counts plus every inner frame's recent report.
+   * @param {Record<string, number>} top
+   * @returns {Record<string, number>}
+   */
+  function sumFrameCounts(top) {
+    /** @type {Record<string, number>} */
+    const sum = { ...top };
+    const now = Date.now();
+    for (const [frameId, entry] of frameCounts) {
+      if (now - entry.at > FRAME_REPORT_TTL_MS) {
+        frameCounts.delete(frameId);
+        continue;
+      }
+      for (const [key, n] of Object.entries(entry.counts)) {
+        sum[key] = (sum[key] || 0) + (Number(n) || 0);
+      }
+    }
+    return sum;
+  }
+
   // ---------- Presets ----------
 
   /**
@@ -244,7 +293,7 @@
       sub.textContent = "";
       return;
     }
-    const c = status.counts || {};
+    const c = sumFrameCounts(status.counts || {});
     /** @type {[number, string, string][]} */
     const parts = [
       [c.motion, "moving", "moving"],
@@ -252,25 +301,41 @@
       [c.clutter, "pop-up or bar", "pop-ups and bars"],
       [c.ads, "ad", "ads"],
       [c.images, "image", "images"],
+      [c.headings, "shouty heading", "shouty headings"],
       [c.hidden, "hidden by you", "hidden by you"]
     ];
     const total = parts.reduce((sum, [n]) => sum + (Number(n) || 0), 0);
-    if (total === 0) {
-      title.textContent = "Nothing loud on this page";
-      sub.textContent = "Muffle is watching for anything that starts up.";
-      return;
-    }
-    title.textContent = `${total} ${total === 1 ? "thing" : "things"} calmed on this page`;
-    sub.textContent = parts
+    const items = parts
       .filter(([n]) => n > 0)
-      .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
-      .join(" · ");
+      .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+    // Softened colours calm every page without being a countable "thing";
+    // say so rather than calling the page quiet.
+    const softened = Boolean(status.profile.softenVisuals?.enabled);
+    if (softened) items.push("colours softened");
+
+    if (total > 0) {
+      title.textContent = `${total} ${total === 1 ? "thing" : "things"} calmed on this page`;
+      sub.textContent = items.join(" · ");
+    } else if (softened) {
+      title.textContent = "Colours softened on this page";
+      sub.textContent = "Nothing moving, playing or popping up yet. Muffle is watching.";
+    } else {
+      title.textContent = "Nothing moving or playing yet";
+      sub.textContent = "Muffle is watching for anything that starts up.";
+    }
+  }
+
+  function tick() {
+    requestFrameCounts();
+    refreshTally();
   }
 
   function startTally() {
-    refreshTally();
+    tick();
+    // Inner frames answer a moment later; fold them in without waiting a cycle.
+    setTimeout(refreshTally, 400);
     if (tallyTimer) clearInterval(tallyTimer);
-    tallyTimer = setInterval(refreshTally, 2000);
+    tallyTimer = setInterval(tick, 2000);
   }
 
   // ---------- Render ----------

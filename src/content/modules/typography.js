@@ -142,6 +142,7 @@
     scan,
     isAllCapsText,
     toSentenceCase,
-    isActive: () => active
+    isActive: () => active,
+    count: () => modifiedNodes.size
   };
 })();

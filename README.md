@@ -31,9 +31,9 @@ Everything can be fine-tuned, globally or per site.
 3. **Soften Colour and Quiet Images.** Adjustable saturation, brightness and warmth. Large images can be dimmed until you point at them.
 4. **Calm Typography and Easier Reading.** Turns ALL-CAPS headings into sentence case and quiets blinking badges. Optionally switches body text to a plain system font with roomier spacing; code and editors are left alone.
 5. **Clear Clutter.** Hides sticky bars, chat bubbles, cookie and promo banners, push-notification "soft asks", floating mini video players, and pop-ups that open without a click (page scrolling is unlocked again). Unprompted browser notification-permission prompts are declined quietly.
-6. **Quiet Ads.** Ads are faded and greyed in place rather than removed, so layouts never jump.
+6. **Quiet Ads.** Ads are faded and greyed in place rather than removed, so layouts never jump. Known ad markup is caught, plus any slot a site names as an ad in its own ids and classes.
 7. **Hide Something.** Point at any part of a page and click to hide it on that site from now on. Use ↑/↓ to grow or shrink the selection; Undo is one click. Restore everything from the popup.
-8. **Calmed-on-this-page tally.** The popup shows how many things Muffle quieted on the current page, and what kind.
+8. **Calmed-on-this-page tally.** The popup shows how many things Muffle quieted on the current page, and what kind, counting inside ad slots, players and embeds as well as the page itself. When colours are softened it says so, rather than calling a busy page quiet.
 9. **Per-Site Profiles.** Global, Custom or Off per site, stored in `chrome.storage.local`.
 
 ### Keyboard shortcuts
