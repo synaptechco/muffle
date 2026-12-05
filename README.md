@@ -76,4 +76,4 @@ Firefox uses `background.scripts` and Chrome uses `background.service_worker`; e
 
 ## License
 
-[MIT](LICENSE) © Synaptech
+[MIT](LICENSE) © Synaptech LLC

@@ -17,3 +17,5 @@ jobs:
         run: node -e "JSON.parse(require('fs').readFileSync('manifest.json', 'utf8'))"
       - name: Type-check JSDoc
         run: npx --yes typescript tsc --noEmit
+      - name: Run unit tests
+        run: node --test
